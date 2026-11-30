@@ -35,6 +35,7 @@ import com.swordfish.lemuroid.app.shared.game.GameLauncher
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.main.GameLaunchTaskHandler
 import com.swordfish.lemuroid.app.shared.rumble.RumbleManager
+import com.swordfish.lemuroid.app.shared.savesync.SaveSyncManagerDelegate
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.app.shared.settings.StorageFrameworkPickerLauncher
 import com.swordfish.lemuroid.app.tv.channel.ChannelHandler
@@ -50,8 +51,8 @@ import com.swordfish.lemuroid.lib.core.CoresSelection
 import com.swordfish.lemuroid.lib.game.GameLoader
 import com.swordfish.lemuroid.lib.injection.PerActivity
 import com.swordfish.lemuroid.lib.injection.PerApp
-import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.LemuroidLibrary
+import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.dao.GameSearchDao
 import com.swordfish.lemuroid.lib.library.db.dao.Migrations
@@ -63,6 +64,7 @@ import com.swordfish.lemuroid.lib.saves.SavesManager
 import com.swordfish.lemuroid.lib.saves.StatesManager
 import com.swordfish.lemuroid.lib.saves.StatesPreviewManager
 import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
+import com.swordfish.lemuroid.lib.savesync.romm.RomMSaveSyncManager
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import com.swordfish.lemuroid.lib.storage.StorageProvider
 import com.swordfish.lemuroid.lib.storage.StorageProviderRegistry
@@ -91,7 +93,7 @@ abstract class LemuroidApplicationModule {
     abstract fun context(app: LemuroidApplication): Context
 
     @Binds
-    abstract fun saveSyncManager(saveSyncManagerImpl: SaveSyncManagerImpl): SaveSyncManager
+    abstract fun saveSyncManager(saveSyncManagerDelegate: SaveSyncManagerDelegate): SaveSyncManager
 
     @PerActivity
     @ContributesAndroidInjector(modules = [MainActivity.Module::class])
@@ -126,7 +128,6 @@ abstract class LemuroidApplicationModule {
 
     @Module
     companion object {
-
         @Provides
         @PerApp
         @JvmStatic
@@ -329,6 +330,15 @@ abstract class LemuroidApplicationModule {
             context: Context,
             directoriesManager: DirectoriesManager,
         ) = SaveSyncManagerImpl(context, directoriesManager)
+
+        @Provides
+        @PerApp
+        @JvmStatic
+        fun romMSaveSyncManager(
+            context: Context,
+            directoriesManager: DirectoriesManager,
+            retrogradeDatabase: RetrogradeDatabase,
+        ) = RomMSaveSyncManager(context, directoriesManager, retrogradeDatabase)
 
         @Provides
         @PerApp

@@ -11,11 +11,13 @@ import androidx.compose.ui.res.stringResource
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidCardSettingsGroup
+import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsList
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsListMultiSelect
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsMenuLink
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsPage
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsSwitch
 import com.swordfish.lemuroid.app.utils.android.settings.booleanPreferenceState
+import com.swordfish.lemuroid.app.utils.android.settings.indexPreferenceState
 import com.swordfish.lemuroid.app.utils.android.settings.stringsSetPreferenceState
 
 @Composable
@@ -37,6 +39,20 @@ fun SaveSyncSettingsScreen(
 
     LemuroidSettingsPage(modifier = modifier.fillMaxSize()) {
         LemuroidCardSettingsGroup {
+            if (saveSyncState.providers.size > 1) {
+                LemuroidSettingsList(
+                    state =
+                        indexPreferenceState(
+                            stringResource(R.string.pref_key_save_sync_provider),
+                            saveSyncState.selectedProviderId,
+                            saveSyncState.providers.map { it.id },
+                        ),
+                    items = saveSyncState.providers.map { it.displayName },
+                    title = { Text(text = stringResource(id = R.string.settings_save_sync_provider)) },
+                    enabled = !isSyncInProgress,
+                    onItemSelected = { _, _ -> viewModel.onProviderChanged() },
+                )
+            }
             LemuroidSettingsMenuLink(
                 title = {
                     Text(

@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.settings
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import androidx.preference.ListPreference
 import androidx.preference.MultiSelectListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceScreen
@@ -15,6 +16,11 @@ import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
 class SaveSyncPreferences(private val saveSyncManager: SaveSyncManager) {
     fun addSaveSyncPreferences(preferenceScreen: PreferenceScreen) {
         val context = preferenceScreen.context
+
+        ListPreference(context).apply {
+            key = keyProvider(context)
+            preferenceScreen.addPreference(this)
+        }
 
         Preference(context).apply {
             key = keyConfigure(context)
@@ -49,6 +55,21 @@ class SaveSyncPreferences(private val saveSyncManager: SaveSyncManager) {
         syncInProgress: Boolean,
     ) {
         val context = preferenceScreen.context
+
+        val providers = saveSyncManager.getAvailableProviders()
+
+        preferenceScreen.findPreference<ListPreference>(keyProvider(context))?.apply {
+            title = context.getString(R.string.settings_save_sync_provider)
+            entries = providers.map { it.displayName }.toTypedArray()
+            entryValues = providers.map { it.id }.toTypedArray()
+            isEnabled = !syncInProgress
+            isVisible = providers.size > 1
+            isIconSpaceReserved = false
+            setOnPreferenceChangeListener { _, _ ->
+                updatePreferences(preferenceScreen, syncInProgress)
+                true
+            }
+        }
 
         preferenceScreen.findPreference<Preference>(keyConfigure(context))?.apply {
             title =
@@ -125,6 +146,8 @@ class SaveSyncPreferences(private val saveSyncManager: SaveSyncManager) {
     }
 
     private fun keySyncEnabled(context: Context) = context.getString(R.string.pref_key_save_sync_enable)
+
+    private fun keyProvider(context: Context) = context.getString(R.string.pref_key_save_sync_provider)
 
     private fun keyForceSync(context: Context) = context.getString(R.string.pref_key_save_sync_force_refresh)
 

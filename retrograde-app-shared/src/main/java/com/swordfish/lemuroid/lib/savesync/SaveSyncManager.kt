@@ -5,6 +5,8 @@ import android.content.Context
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 
+data class Provider(val id: String, val displayName: String)
+
 abstract class SaveSyncManager {
     abstract fun getProvider(): String
 
@@ -23,6 +25,10 @@ abstract class SaveSyncManager {
     abstract fun computeSavesSpace(): String
 
     abstract fun computeStatesSpace(core: CoreID): String
+
+    /** The cloud providers which can be selected in the settings screen. Single-provider implementations
+     * only expose themselves. */
+    open fun getAvailableProviders(): List<Provider> = listOf(Provider(getProvider(), getProvider()))
 
     fun getDisplayNameForCore(
         context: Context,

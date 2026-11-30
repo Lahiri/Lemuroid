@@ -30,6 +30,8 @@
         android:name="com.swordfish.lemuroid.app.LemuroidApplication"
         android:allowBackup="true"
         android:banner="@mipmap/ic_banner"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/lemuroid_launcher"
         android:isGame="true"
         android:label="@string/lemuroid_name"
@@ -122,6 +124,10 @@
             android:name=".app.tv.folderpicker.TVFolderPickerActivity"
             android:theme="@style/Theme.Leanback.GuidedStep" />
         <activity android:name=".app.tv.folderpicker.TVFolderPickerLauncher" />
+
+        <activity
+            android:name="com.swordfish.lemuroid.app.mobile.feature.settings.savesync.ActivateRomMActivity"
+            android:theme="@style/LemuroidMaterialTheme" />
 
         <activity
             android:name=".app.tv.input.TVGamePadBindingActivity"
