@@ -25,6 +25,14 @@ object CoverUtils {
             ColorMatrix().apply { setSaturation(0f) },
         )
 
+    // Covers with a clearly portrait aspect ratio (RomM and IGDB ones) are letterboxed instead
+    // of center cropped, so that no part of the artwork is lost in the square tiles.
+    private const val PORTRAIT_RATIO_THRESHOLD = 0.85f
+
+    fun isPortraitCover(width: Number, height: Number): Boolean =
+        width.toFloat() > 0f && height.toFloat() > 0f &&
+            width.toFloat() / height.toFloat() < PORTRAIT_RATIO_THRESHOLD
+
     fun loadCover(
         game: Game,
         imageView: ImageView?,
@@ -32,11 +40,19 @@ object CoverUtils {
         if (imageView == null) return
 
         imageView.colorFilter = if (RomMUris.isRemoteUri(game.fileUri)) DESATURATION_FILTER else null
+        imageView.scaleType = ImageView.ScaleType.CENTER_CROP
 
         imageView.load(game.displayCoverUrl(), imageView.context.imageLoader) {
             val fallbackDrawable = getFallbackDrawable(game)
             fallback(fallbackDrawable)
             error(fallbackDrawable)
+            listener(
+                onSuccess = { _, result ->
+                    if (isPortraitCover(result.drawable.intrinsicWidth, result.drawable.intrinsicHeight)) {
+                        imageView.scaleType = ImageView.ScaleType.FIT_CENTER
+                    }
+                },
+            )
         }
     }
 

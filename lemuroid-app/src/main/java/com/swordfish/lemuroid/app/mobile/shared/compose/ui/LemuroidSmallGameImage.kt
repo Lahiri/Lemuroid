@@ -6,10 +6,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -41,6 +45,9 @@ fun LemuroidSmallGameImage(
             }
         }
 
+    // Portrait covers (RomM and IGDB ones) are letterboxed instead of center cropped.
+    var contentScale by remember(game) { mutableStateOf(ContentScale.Crop) }
+
     AsyncImage(
         model =
             ImageRequest.Builder(LocalContext.current)
@@ -54,7 +61,13 @@ fun LemuroidSmallGameImage(
                 .background(MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)),
         fallback = fallbackPainter,
         error = fallbackPainter,
-        contentScale = ContentScale.Crop,
+        onSuccess = { state ->
+            val size = state.painter.intrinsicSize
+            if (size.isSpecified && CoverUtils.isPortraitCover(size.width, size.height)) {
+                contentScale = ContentScale.Fit
+            }
+        },
+        contentScale = contentScale,
         colorFilter = desaturationFilter,
     )
 }
