@@ -60,11 +60,10 @@ class RomMLibrarySyncer(
         // A local game with the same file name is the same rom: no virtual entry is created for it.
         // The scanner indexes zipped roms with the name of the inner file, so the extension is
         // dropped before comparing with the server's fs_name_no_ext.
-        val localGameKeys =
+        val localGamesByKey =
             gameDao.selectAll()
                 .filter { !RomMUris.isRemoteUri(it.fileUri) }
-                .map { it.systemId to fileNameWithoutExtension(it.fileName).lowercase(Locale.ROOT) }
-                .toHashSet()
+                .associateBy { it.systemId to fileNameWithoutExtension(it.fileName).lowercase(Locale.ROOT) }
 
         val existingRemoteGames =
             gameDao.selectRemoteGames().mapNotNull { game ->
@@ -78,8 +77,10 @@ class RomMLibrarySyncer(
 
         for (rom in roms) {
             val system = systemsByPlatformId.getValue(rom.platformId)
-            if ((system.dbname to rom.fsNameNoExt.lowercase(Locale.ROOT)) in localGameKeys) {
+            val localGame = localGamesByKey[system.dbname to rom.fsNameNoExt.lowercase(Locale.ROOT)]
+            if (localGame != null) {
                 locallyAvailableRomIds.add(rom.id)
+                reconcileMetadata(rom, localGame)?.let { toUpdate.add(it) }
                 continue
             }
 
@@ -116,6 +117,28 @@ class RomMLibrarySyncer(
 
     private fun fileNameWithoutExtension(fileName: String) = fileName.substringBeforeLast('.')
 
+    /**
+     * The scanner never re-reads the metadata of games which are already in the database, so a
+     * local copy whose file name the built-in database cannot match keeps the bare file name and
+     * a dead thumbnail url. When that happens, the RomM identity wins: the server name and cover
+     * are applied to the local game, which also enables save/state sync for it.
+     */
+    private fun reconcileMetadata(
+        rom: RomMRom,
+        localGame: Game,
+    ): Game? {
+        val matchedLocally =
+            localGame.coverFrontUrl != null &&
+                localGame.title != fileNameWithoutExtension(localGame.fileName)
+        if (matchedLocally) return null
+
+        val name = rom.name ?: localGame.title
+        val coverUrl = rom.smallCoverUrl() ?: localGame.coverFrontUrl
+        if (name == localGame.title && coverUrl == localGame.coverFrontUrl) return null
+
+        return localGame.copy(title = name, coverFrontUrl = coverUrl)
+    }
+
     private fun RomMRom.toEntity(system: SystemID) =
         RomMRomEntity(
             romId = id,
@@ -126,9 +149,6 @@ class RomMLibrarySyncer(
             coverUrl = smallCoverUrl(),
             crcHash = crcHash,
         )
-
-    /** IGDB covers are vertical posters: the smaller variant is enough for Lemuroid's square grid. */
-    private fun RomMRom.smallCoverUrl(): String? = urlCover?.replace("/t_original/", "/t_cover_big/")
 
     private fun RomMRom.toVirtualGame(
         system: SystemID,

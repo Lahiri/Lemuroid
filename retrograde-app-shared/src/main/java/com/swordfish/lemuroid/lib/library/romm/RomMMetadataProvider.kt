@@ -7,6 +7,7 @@ import com.swordfish.lemuroid.lib.library.metadata.GameMetadata
 import com.swordfish.lemuroid.lib.library.metadata.GameMetadataProvider
 import com.swordfish.lemuroid.lib.savesync.romm.RomMConfig
 import com.swordfish.lemuroid.lib.storage.StorageFile
+import timber.log.Timber
 
 /**
  * A metadata provider which delegates to the built-in libretro database and falls back to the
@@ -22,8 +23,11 @@ class RomMMetadataProvider(
     override suspend fun retrieveMetadata(storageFile: StorageFile): GameMetadata? {
         val local = delegate.retrieveMetadata(storageFile)
 
-        // A thumbnail means the local database matched the file: RomM is only a fallback.
-        if (local?.thumbnail != null || !RomMConfig(appContext).isConfigured()) {
+        // A thumbnail and a name different from the file name mean the built-in database really
+        // matched the file: RomM is only a fallback. The database also contains junk entries
+        // which repeat the file name and generate dead thumbnail urls: those count as failures.
+        val matchedLocally = local?.thumbnail != null && local.name != storageFile.extensionlessName
+        if (matchedLocally || !RomMConfig(appContext).isConfigured()) {
             return local
         }
 
@@ -40,8 +44,13 @@ class RomMMetadataProvider(
 
     private suspend fun findRomMMetadata(storageFile: StorageFile): RomMRomEntity? {
         val dao = retrogradeDatabase.romMRomDao()
-        return dao.findByFsName(storageFile.name)
-            ?: dao.findByFsNameNoExt(storageFile.extensionlessName)
-            ?: storageFile.crc?.let { crc -> dao.findByCrcHash(crc) }
+        val entity =
+            dao.findByFsName(storageFile.name)
+                ?: dao.findByFsNameNoExt(storageFile.extensionlessName)
+                ?: storageFile.crc?.let { crc -> dao.findByCrcHash(crc) }
+        if (entity == null) {
+            Timber.d("RomM: no mirror match for ${storageFile.name}")
+        }
+        return entity
     }
 }

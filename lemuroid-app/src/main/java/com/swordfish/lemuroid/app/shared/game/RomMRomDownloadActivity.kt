@@ -30,6 +30,7 @@ import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.savesync.romm.RomMClient
 import com.swordfish.lemuroid.lib.savesync.romm.RomMConfig
 import com.swordfish.lemuroid.lib.savesync.romm.RomMException
+import com.swordfish.lemuroid.lib.savesync.romm.RomMRom
 import dagger.android.AndroidInjection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
@@ -141,17 +142,35 @@ class RomMRomDownloadActivity : AppCompatActivity() {
         }
 
         // The virtual entry is replaced by the scanned local game, keeping the data the user
-        // attached to it while it was not local.
+        // attached to it while it was not local. The scanner often cannot match the downloaded
+        // file name (the built-in database also contains junk entries repeating it), so the RomM
+        // name and cover are applied like the library sync does.
+        val unmatchedLocally =
+            scannedGame.coverFrontUrl == null ||
+                scannedGame.title == scannedGame.fileName.substringBeforeLast('.')
+        val gameToLaunch =
+            if (unmatchedLocally && (rom.name != null || rom.urlCover != null)) {
+                scannedGame.copy(
+                    title = rom.name ?: scannedGame.title,
+                    coverFrontUrl = smallCoverUrl(rom),
+                )
+            } else {
+                scannedGame
+            }
+
         withContext(Dispatchers.IO) {
             retrogradeDatabase.gameDao().update(
-                scannedGame.copy(isFavorite = scannedGame.isFavorite || game.isFavorite, customName = game.customName),
+                gameToLaunch.copy(isFavorite = gameToLaunch.isFavorite || game.isFavorite, customName = game.customName),
             )
             retrogradeDatabase.gameDao().delete(listOf(game))
         }
 
-        gameLauncher.launchGameAsync(this, scannedGame, true, TVHelper.isTV(applicationContext))
+        gameLauncher.launchGameAsync(this, gameToLaunch, true, TVHelper.isTV(applicationContext))
         finish()
     }
+
+    /** IGDB covers are vertical posters: the smaller variant is enough for Lemuroid's square grid. */
+    private fun smallCoverUrl(rom: RomMRom): String? = rom.urlCover?.replace("/t_original/", "/t_cover_big/")
 
     private suspend fun findScannedFileUri(
         directory: DocumentFile,
