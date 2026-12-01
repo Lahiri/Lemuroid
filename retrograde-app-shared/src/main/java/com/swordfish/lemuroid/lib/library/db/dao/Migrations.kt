@@ -54,6 +54,50 @@ object Migrations {
             }
         }
 
+    /** The romm_roms mirror table is additive: users without a RomM server simply keep it empty. */
+    val VERSION_10_11: Migration =
+        object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `romm_roms`(
+                        `romId` INTEGER PRIMARY KEY NOT NULL,
+                        `systemId` TEXT NOT NULL,
+                        `fsName` TEXT NOT NULL,
+                        `fsNameNoExt` TEXT NOT NULL,
+                        `name` TEXT,
+                        `coverUrl` TEXT,
+                        `crcHash` TEXT
+                    )
+                    """.trimIndent(),
+                )
+
+                database.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_romm_roms_fsName` ON `romm_roms` (`fsName`)
+                    """.trimIndent(),
+                )
+
+                database.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_romm_roms_fsNameNoExt` ON `romm_roms` (`fsNameNoExt`)
+                    """.trimIndent(),
+                )
+
+                database.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_romm_roms_crcHash` ON `romm_roms` (`crcHash`)
+                    """.trimIndent(),
+                )
+
+                database.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_romm_roms_systemId` ON `romm_roms` (`systemId`)
+                    """.trimIndent(),
+                )
+            }
+        }
+
     private fun migrateGamesTableToVersion10(
         database: SupportSQLiteDatabase,
     ) {

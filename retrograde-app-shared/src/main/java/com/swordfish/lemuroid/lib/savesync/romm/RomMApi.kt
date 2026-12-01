@@ -33,7 +33,30 @@ interface RomMApi {
     suspend fun getRoms(
         @Query("limit") limit: Int,
         @Query("offset") offset: Int,
+        @Query("with_extra") withExtra: Boolean,
     ): Response<ResponseBody>
+
+    /** Returns the full metadata of a rom, including the files of multi-part roms. */
+    @GET("api/roms/{id}")
+    suspend fun getRom(
+        @Path("id") id: Int,
+    ): Response<ResponseBody>
+
+    /** Returns the rom content, as a zip for multi-part roms. */
+    @GET("api/roms/{id}/content")
+    suspend fun downloadRomContent(
+        @Path("id") id: Int,
+    ): Response<ResponseBody>
+
+    /** RomM 5 route, which requires the rom file name in the path. */
+    @GET("api/roms/{id}/content/{fileName}")
+    suspend fun downloadRomContentByName(
+        @Path("id") id: Int,
+        @Path("fileName") fileName: String,
+    ): Response<ResponseBody>
+
+    @GET("api/platforms")
+    suspend fun getPlatforms(): Response<ResponseBody>
 
     @GET("api/saves")
     suspend fun getSaves(): Response<ResponseBody>

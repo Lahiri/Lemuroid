@@ -38,6 +38,8 @@ class RomMConfig(private val appContext: Context) {
             .remove(appContext.getString(R.string.pref_key_romm_server_url))
             .remove(appContext.getString(R.string.pref_key_romm_api_token))
             .remove(appContext.getString(R.string.pref_key_romm_last_sync))
+            .remove(appContext.getString(R.string.pref_key_romm_last_library_sync))
+            .remove(appContext.getString(R.string.pref_key_romm_last_library_sync_error))
             .apply()
     }
 
@@ -51,6 +53,29 @@ class RomMConfig(private val appContext: Context) {
         sharedPreferences
             .edit()
             .putLong(appContext.getString(R.string.pref_key_romm_last_sync), timestamp)
+            .apply()
+    }
+
+    fun getLastLibrarySyncTimestamp(): Long =
+        sharedPreferences.getLong(
+            appContext.getString(R.string.pref_key_romm_last_library_sync),
+            0,
+        )
+
+    fun setLastLibrarySyncTimestamp(timestamp: Long) {
+        sharedPreferences
+            .edit()
+            .putLong(appContext.getString(R.string.pref_key_romm_last_library_sync), timestamp)
+            .apply()
+    }
+
+    fun getLastLibrarySyncError(): String =
+        sharedPreferences.getString(appContext.getString(R.string.pref_key_romm_last_library_sync_error), "") ?: ""
+
+    fun setLastLibrarySyncError(error: String?) {
+        sharedPreferences
+            .edit()
+            .putString(appContext.getString(R.string.pref_key_romm_last_library_sync_error), error.orEmpty())
             .apply()
     }
 

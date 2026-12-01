@@ -39,8 +39,15 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE fileUri = :fileUri")
     fun selectByFileUri(fileUri: String): Game?
 
-    @Query("SELECT * FROM games WHERE lastIndexedAt < :lastIndexedAt")
+    @Query("SELECT * FROM games WHERE fileUri = :fileUri")
+    fun selectByFileUriAsFlow(fileUri: String): Flow<Game?>
+
+    /** Remote RomM games are never re-indexed by the scanner, so they are excluded from the cleanup. */
+    @Query("SELECT * FROM games WHERE lastIndexedAt < :lastIndexedAt AND fileUri NOT LIKE 'romm://%'")
     fun selectByLastIndexedAtLessThan(lastIndexedAt: Long): List<Game>
+
+    @Query("SELECT * FROM games WHERE fileUri LIKE 'romm://%'")
+    suspend fun selectRemoteGames(): List<Game>
 
     @Query("SELECT * FROM games WHERE isFavorite = 1 ORDER BY COALESCE(customName, title) ASC")
     fun selectFavorites(): PagingSource<Int, Game>

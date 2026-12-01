@@ -7,8 +7,11 @@ import kotlinx.serialization.Serializable
 data class RomMRom(
     val id: Int,
     @SerialName("platform_id") val platformId: Int,
+    @SerialName("platform_slug") val platformSlug: String? = null,
     @SerialName("fs_name") val fsName: String,
     @SerialName("fs_name_no_ext") val fsNameNoExt: String,
+    val name: String? = null,
+    @SerialName("url_cover") val urlCover: String? = null,
     @SerialName("crc_hash") val crcHash: String? = null,
     @SerialName("md5_hash") val md5Hash: String? = null,
     @SerialName("sha1_hash") val sha1Hash: String? = null,
@@ -23,6 +26,21 @@ data class RomMRomFile(
     @SerialName("crc_hash") val crcHash: String? = null,
     @SerialName("md5_hash") val md5Hash: String? = null,
     @SerialName("sha1_hash") val sha1Hash: String? = null,
+)
+
+@Serializable
+data class RomMPlatform(
+    val id: Int,
+    val slug: String? = null,
+    @SerialName("fs_slug") val fsSlug: String? = null,
+    val name: String? = null,
+)
+
+/** Some RomM versions return the platforms as a paginated object instead of a plain array. */
+@Serializable
+data class RomMPlatformsPage(
+    val items: List<RomMPlatform> = emptyList(),
+    val total: Int = 0,
 )
 
 @Serializable

@@ -70,12 +70,15 @@ class RomMClient(serverUrl: String, apiToken: String) {
         return rawToken
     }
 
-    /** Fetches all the ROMs of the current user, handling paginated responses. */
-    suspend fun getAllRoms(): List<RomMRom> {
+    /**
+     * Fetches all the ROMs of the current user, handling paginated responses. With [withExtra] the
+     * server also returns display name, cover and the files of multi-part roms.
+     */
+    suspend fun getAllRoms(withExtra: Boolean = false): List<RomMRom> {
         val roms = mutableListOf<RomMRom>()
         var offset = 0
         while (true) {
-            val response = execute { api.getRoms(PAGE_SIZE, offset) }
+            val response = execute { api.getRoms(PAGE_SIZE, offset, withExtra) }
             val page = decode(response, RomMRomsPage.serializer(), "roms")
             roms.addAll(page.items)
             offset += page.items.size
@@ -83,6 +86,31 @@ class RomMClient(serverUrl: String, apiToken: String) {
         }
         return roms
     }
+
+    /** Returns the full metadata of a single rom. */
+    suspend fun getRom(romId: Int): RomMRom = decode(execute { api.getRom(romId) }, RomMRom.serializer(), "rom")
+
+    /** Fetches all the platforms available on the server. */
+    suspend fun getAllPlatforms(): List<RomMPlatform> {
+        val response = execute { api.getPlatforms() }
+        val body = response.body()?.string().orEmpty()
+        return runCatching { json.decodeFromString(listSerializer(RomMPlatform.serializer()), body) }
+            .recoverCatching { json.decodeFromString(RomMPlatformsPage.serializer(), body).items }
+            .getOrElse { throw RomMException("Failed to decode platforms response: ${it.message}") }
+    }
+
+    /** Returns the content of a rom, as a zip for multi-part roms. The body must be consumed or closed. */
+    suspend fun downloadRomContent(
+        romId: Int,
+        fileName: String,
+    ): Response<ResponseBody> =
+        try {
+            execute { api.downloadRomContentByName(romId, fileName) }
+        } catch (e: RomMException) {
+            // RomM 4 exposes the rom content directly on the rom id.
+            if (e.code != 404) throw e
+            execute { api.downloadRomContent(romId) }
+        }
 
     suspend fun getAllSaves(): List<RomMAsset> =
         decode(execute { api.getSaves() }, listSerializer(RomMAsset.serializer()), "saves")
