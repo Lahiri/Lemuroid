@@ -32,6 +32,7 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.mobile.feature.shortcuts.ShortcutsGenerator
 import com.swordfish.lemuroid.app.shared.game.ExternalGameLauncherActivity
 import com.swordfish.lemuroid.app.shared.game.GameLauncher
+import com.swordfish.lemuroid.app.mobile.feature.settings.savesync.ActivateRomMActivity
 import com.swordfish.lemuroid.app.shared.game.RomMRomDownloadActivity
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.main.GameLaunchTaskHandler
@@ -113,6 +114,10 @@ abstract class LemuroidApplicationModule {
     @PerActivity
     @ContributesAndroidInjector
     abstract fun romMRomDownloadActivity(): RomMRomDownloadActivity
+
+    @PerActivity
+    @ContributesAndroidInjector
+    abstract fun activateRomMActivity(): ActivateRomMActivity
 
     @ContributesAndroidInjector
     abstract fun gameService(): GameService

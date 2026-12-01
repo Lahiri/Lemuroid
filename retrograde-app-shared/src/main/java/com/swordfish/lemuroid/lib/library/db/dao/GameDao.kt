@@ -49,6 +49,9 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE fileUri LIKE 'romm://%'")
     suspend fun selectRemoteGames(): List<Game>
 
+    @Query("DELETE FROM games WHERE fileUri LIKE 'romm://%'")
+    suspend fun deleteRemoteGames()
+
     @Query("SELECT * FROM games WHERE isFavorite = 1 ORDER BY COALESCE(customName, title) ASC")
     fun selectFavorites(): PagingSource<Int, Game>
 

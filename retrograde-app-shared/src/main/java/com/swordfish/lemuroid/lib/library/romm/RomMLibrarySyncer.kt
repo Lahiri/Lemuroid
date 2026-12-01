@@ -50,6 +50,16 @@ class RomMLibrarySyncer(
         Timber.i("RomM library sync completed with %d roms", roms.size)
     }
 
+    /**
+     * Virtual entries are a view of the server library: they are removed when the library sync is
+     * disabled or the RomM server is disconnected. Downloaded copies are ordinary local games and
+     * are never touched.
+     */
+    suspend fun removeRemoteGames() {
+        retrogradeDatabase.gameDao().deleteRemoteGames()
+        Timber.i("RomM remote games removed")
+    }
+
     private suspend fun syncVirtualGames(
         roms: List<RomMRom>,
         systemsByPlatformId: Map<Int, SystemID>,

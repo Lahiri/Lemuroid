@@ -15,7 +15,10 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.zxing.integration.android.IntentIntegrator
+import dagger.android.AndroidInjection
+import javax.inject.Inject
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.shared.librarysync.RomMLibrarySyncCleanup
 import com.swordfish.lemuroid.lib.savesync.romm.RomMClient
 import com.swordfish.lemuroid.lib.savesync.romm.RomMConfig
 import com.swordfish.lemuroid.lib.savesync.romm.RomMException
@@ -28,6 +31,9 @@ import kotlinx.coroutines.withContext
 
 /** Allows the user to configure the connection to a self-hosted RomM instance. */
 class ActivateRomMActivity : ComponentActivity() {
+    @Inject
+    lateinit var romMLibrarySyncCleanup: RomMLibrarySyncCleanup
+
     private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private lateinit var serverUrlInput: EditText
@@ -52,6 +58,7 @@ class ActivateRomMActivity : ComponentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AndroidInjection.inject(this)
         super.onCreate(savedInstanceState)
         setContentView(buildLayout())
 
@@ -245,6 +252,7 @@ class ActivateRomMActivity : ComponentActivity() {
 
     private fun handleDisconnect() {
         romMConfig.clearConfig()
+        romMLibrarySyncCleanup.removeRemoteGames()
         Toast.makeText(this, R.string.romm_disconnected, Toast.LENGTH_SHORT).show()
         finish()
     }
