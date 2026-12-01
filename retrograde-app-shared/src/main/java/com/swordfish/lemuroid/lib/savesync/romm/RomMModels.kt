@@ -12,6 +12,17 @@ data class RomMRom(
     @SerialName("crc_hash") val crcHash: String? = null,
     @SerialName("md5_hash") val md5Hash: String? = null,
     @SerialName("sha1_hash") val sha1Hash: String? = null,
+    // The individual files of multi-part ROMs (cue/bin, m3u), with their own hashes. Absent in the
+    // simplified roms listing of some RomM versions, in which case per-file matching is skipped.
+    val files: List<RomMRomFile> = emptyList(),
+)
+
+@Serializable
+data class RomMRomFile(
+    @SerialName("file_name") val fileName: String? = null,
+    @SerialName("crc_hash") val crcHash: String? = null,
+    @SerialName("md5_hash") val md5Hash: String? = null,
+    @SerialName("sha1_hash") val sha1Hash: String? = null,
 )
 
 @Serializable

@@ -2,12 +2,10 @@ package com.swordfish.lemuroid.lib.savesync.romm
 
 import android.app.Activity
 import android.content.Context
-import android.net.Uri
 import com.swordfish.lemuroid.common.kotlin.calculateMd5
 import com.swordfish.lemuroid.lib.R
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
-import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import kotlinx.coroutines.Dispatchers
@@ -16,13 +14,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
-import java.io.InputStream
-import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
-import java.util.zip.CRC32
-import java.util.zip.ZipInputStream
 
 /**
  * Cloud sync implementation for self-hosted RomM instances, based on the classic saves/states
@@ -91,7 +85,7 @@ class RomMSaveSyncManager(
         if (!romMConfig.isConfigured()) return
 
         val client = RomMClient(romMConfig.getServerUrl(), romMConfig.getApiToken())
-        val romMatcher = RomMatcher(client.getAllRoms(), retrogradeDatabase.gameDao().selectAll())
+        val romMatcher = RomMatcher(appContext, client.getAllRoms(), retrogradeDatabase.gameDao().selectAll())
 
         syncFolder(
             client = client,
@@ -256,7 +250,7 @@ class RomMSaveSyncManager(
 
         // The local file name is derived from the local game file name, which may differ from the remote one.
         val game = romMatcher.findGameForRom(rom.id) ?: return null
-        return File(localDirectory, "${localBaseName(game, isState)}$suffix")
+        return File(localDirectory, "${RomMatcher.localBaseName(game, isState)}$suffix")
     }
 
     /**
@@ -278,93 +272,6 @@ class RomMSaveSyncManager(
             .equals(remoteHash, ignoreCase = true)
     }
 
-    /** Matches local games to remote ROMs, first by filename and then by hashes. */
-    private inner class RomMatcher(remoteRoms: List<RomMRom>, private val games: List<Game>) {
-        private val romsById = remoteRoms.associateBy { it.id }
-        private val romsByFileName = remoteRoms.associateBy { it.fsName.lowercase(Locale.ROOT) }
-        private val romsByFileNameNoExt = remoteRoms.associateBy { it.fsNameNoExt.lowercase(Locale.ROOT) }
-        private val romsByHash =
-            remoteRoms
-                .flatMap { rom -> listOfNotNull(rom.sha1Hash, rom.md5Hash, rom.crcHash).map { it.lowercase() to rom } }
-                .toMap()
-
-        private val gamesByStateName = games.associateBy { localBaseName(it, isState = true) }
-        private val gamesBySaveName = games.associateBy { localBaseName(it, isState = false) }
-
-        private val romsByGameId = mutableMapOf<Int, RomMRom?>()
-
-        private val gamesByRomIdFromName by lazy {
-            games.mapNotNull { game -> matchByName(game)?.let { it.id to game } }.toMap()
-        }
-
-        // Hashing requires reading whole rom files, so it's done only if name matching is not enough.
-        private val gamesByRomIdFromHash by lazy {
-            games.mapNotNull { game -> findRomForGame(game)?.let { it.id to game } }.toMap()
-        }
-
-        fun getRomById(id: Int): RomMRom? = romsById[id]
-
-        fun findGameForLocalFile(
-            baseName: String,
-            isState: Boolean,
-        ): Game? = if (isState) gamesByStateName[baseName] else gamesBySaveName[baseName]
-
-        fun findGameForRom(romId: Int): Game? = gamesByRomIdFromName[romId] ?: gamesByRomIdFromHash[romId]
-
-        fun findRomForGame(game: Game): RomMRom? {
-            if (game.id !in romsByGameId) {
-                romsByGameId[game.id] = matchByName(game) ?: matchByHash(game)
-            }
-            return romsByGameId[game.id]
-        }
-
-        private fun matchByName(game: Game): RomMRom? {
-            val name = game.fileName.lowercase(Locale.ROOT)
-            return romsByFileName[name] ?: romsByFileNameNoExt[name.substringBeforeLast(".")]
-        }
-
-        private fun matchByHash(game: Game): RomMRom? {
-            if (romsByHash.isEmpty()) return null
-            val (crc32, md5, sha1) = calculateGameHashes(game) ?: return null
-            return romsByHash[sha1] ?: romsByHash[md5] ?: romsByHash[crc32]
-        }
-    }
-
-    /** Computes crc32/md5/sha1 of a game file, or of its first entry for zip files. */
-    private fun calculateGameHashes(game: Game): Triple<String, String, String>? {
-        return runCatching {
-            appContext.contentResolver.openInputStream(Uri.parse(game.fileUri))?.use { inputStream ->
-                if (game.fileName.endsWith(".zip", ignoreCase = true)) {
-                    ZipInputStream(inputStream).use { zipStream ->
-                        zipStream.nextEntry ?: throw RomMException("Empty zip file ${game.fileName}")
-                        calculateHashesForStream(zipStream)
-                    }
-                } else {
-                    calculateHashesForStream(inputStream)
-                }
-            }
-        }.getOrNull()
-    }
-
-    private fun calculateHashesForStream(stream: InputStream): Triple<String, String, String> {
-        val crc32 = CRC32()
-        val md5Digest = MessageDigest.getInstance("MD5")
-        val sha1Digest = MessageDigest.getInstance("SHA-1")
-        val buffer = ByteArray(64 * 1024)
-
-        var bytesRead: Int
-        while (stream.read(buffer).also { bytesRead = it } != -1) {
-            crc32.update(buffer, 0, bytesRead)
-            md5Digest.update(buffer, 0, bytesRead)
-            sha1Digest.update(buffer, 0, bytesRead)
-        }
-
-        val crc = "%08x".format(crc32.value)
-        val md5 = md5Digest.digest().joinToString("") { "%02x".format(it) }
-        val sha1 = sha1Digest.digest().joinToString("") { "%02x".format(it) }
-        return Triple(crc, md5, sha1)
-    }
-
     companion object {
         const val PROVIDER_NAME = "RomM"
 
@@ -376,11 +283,6 @@ class RomMSaveSyncManager(
         // ISO 8601, as returned by RomM (e.g. 2024-05-01T12:34:56.123456+00:00).
         private val TIMESTAMP_REGEX =
             Regex("(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.\\d+)?(Z|[+-]\\d{2}:?\\d{2})?")
-
-        private fun localBaseName(
-            game: Game,
-            isState: Boolean,
-        ): String = if (isState) game.fileName else game.fileName.substringBeforeLast(".")
 
         /** Splits a save/state file name into its base name and its Lemuroid suffix, or null if it doesn't match. */
         private fun splitFileName(
