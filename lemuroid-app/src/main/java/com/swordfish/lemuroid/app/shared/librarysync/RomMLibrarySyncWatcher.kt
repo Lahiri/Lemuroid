@@ -15,13 +15,13 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Removes the virtual RomM entries when the library sync is disabled or the RomM provider is no
- * longer selected: they are views of the server library and meaningless on their own. Both the
- * mobile and the TV settings write to the same shared preferences, so a single listener covers
- * them. Local games are never touched.
+ * Watches the library sync settings on behalf of both the mobile and the TV settings, which write
+ * to the same shared preferences. The virtual RomM entries are views of the server library: they
+ * are removed when the sync is disabled, and a first sync runs right when it is enabled, so the
+ * user does not have to trigger it manually. Local games are never touched.
  */
 @PerApp
-class RomMLibrarySyncCleanup @Inject constructor(
+class RomMLibrarySyncWatcher @Inject constructor(
     private val appContext: Context,
     private val romMLibrarySyncer: RomMLibrarySyncer,
 ) : SharedPreferences.OnSharedPreferenceChangeListener {
@@ -30,7 +30,7 @@ class RomMLibrarySyncCleanup @Inject constructor(
     fun register() {
         val preferences = SharedPreferencesHelper.getSharedPreferences(appContext)
 
-        // Self-healing: covers states left behind before this cleanup was introduced, or while
+        // Self-healing: covers states left behind before the watcher was introduced, or while
         // the app was not running.
         if (!isLibrarySyncActive(preferences)) {
             removeRemoteGames()
@@ -52,7 +52,9 @@ class RomMLibrarySyncCleanup @Inject constructor(
 
         when (key) {
             librarySyncKey ->
-                if (!preferences.getBoolean(librarySyncKey, false)) {
+                if (preferences.getBoolean(librarySyncKey, false)) {
+                    RomMLibrarySyncWork.enqueueManualWork(appContext)
+                } else {
                     removeRemoteGames()
                 }
             providerKey ->

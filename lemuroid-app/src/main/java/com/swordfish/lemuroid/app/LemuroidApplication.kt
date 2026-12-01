@@ -8,7 +8,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.google.android.material.color.DynamicColors
 import com.swordfish.lemuroid.app.shared.covers.CoverUtils
-import com.swordfish.lemuroid.app.shared.librarysync.RomMLibrarySyncCleanup
+import com.swordfish.lemuroid.app.shared.librarysync.RomMLibrarySyncWatcher
 import com.swordfish.lemuroid.app.shared.startup.GameProcessInitializer
 import com.swordfish.lemuroid.app.shared.startup.MainProcessInitializer
 import com.swordfish.lemuroid.app.utils.android.isMainProcess
@@ -24,7 +24,7 @@ class LemuroidApplication : DaggerApplication(), HasWorkerInjector, ImageLoaderF
     lateinit var workerInjector: DispatchingAndroidInjector<ListenableWorker>
 
     @Inject
-    lateinit var romMLibrarySyncCleanup: RomMLibrarySyncCleanup
+    lateinit var romMLibrarySyncWatcher: RomMLibrarySyncWatcher
 
     @SuppressLint("CheckResult")
     override fun onCreate() {
@@ -40,7 +40,7 @@ class LemuroidApplication : DaggerApplication(), HasWorkerInjector, ImageLoaderF
         AppInitializer.getInstance(this).initializeComponent(initializeComponent)
 
         if (isMainProcess()) {
-            romMLibrarySyncCleanup.register()
+            romMLibrarySyncWatcher.register()
         }
 
         DynamicColors.applyToActivitiesIfAvailable(this)

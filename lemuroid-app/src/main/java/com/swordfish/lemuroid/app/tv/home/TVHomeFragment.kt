@@ -21,6 +21,7 @@ import androidx.navigation.fragment.findNavController
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.GameInteractor
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
+import com.swordfish.lemuroid.app.shared.librarysync.RomMLibrarySyncWork
 import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
 import com.swordfish.lemuroid.app.shared.settings.StorageFrameworkPickerLauncher
 import com.swordfish.lemuroid.app.shared.systems.MetaSystemInfo
@@ -79,10 +80,14 @@ class TVHomeFragment : BrowseSupportFragment() {
                             TVSettingType.CHOOSE_DIRECTORY -> launchFolderPicker()
                             TVSettingType.SETTINGS -> launchTVSettings()
                             TVSettingType.SHOW_ALL_FAVORITES -> launchFavorites()
-                            TVSettingType.SAVE_SYNC ->
+                            TVSettingType.SAVE_SYNC -> {
                                 SaveSyncWork.enqueueManualWork(
                                     requireContext().applicationContext,
                                 )
+                                RomMLibrarySyncWork.enqueueManualWork(
+                                    requireContext().applicationContext,
+                                )
+                            }
                         }
                     }
                 }

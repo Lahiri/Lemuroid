@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.shared.librarysync.RomMLibrarySyncWork
 import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
 
 @Composable
@@ -145,7 +146,10 @@ fun LemuroidTopBarActions(
         }
         if (saveSyncEnabled) {
             IconButton(
-                onClick = { SaveSyncWork.enqueueManualWork(context.applicationContext) },
+                onClick = {
+                    SaveSyncWork.enqueueManualWork(context.applicationContext)
+                    RomMLibrarySyncWork.enqueueManualWork(context.applicationContext)
+                },
                 enabled = !operationsInProgress,
             ) {
                 Icon(
