@@ -45,7 +45,8 @@ class ActivateRomMActivity : ComponentActivity() {
     private lateinit var disconnectButton: Button
     private lateinit var statusText: TextView
 
-    private val romMConfig by lazy { RomMConfig(this) }
+    @Inject
+    lateinit var romMConfig: RomMConfig
 
     private var isPairingMode = false
 

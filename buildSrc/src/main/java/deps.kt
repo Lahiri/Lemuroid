@@ -27,6 +27,7 @@ object deps {
         const val composeBom      = "2024.02.02"
         const val kotlinExtension = "1.4.6"
         const val padkit          = "1.0.0-beta1"
+        const val junit           = "4.13.2"
 
         // Make sure this is compatible with current bom versions:
         // https://developer.android.com/jetpack/compose/bom/bom-mapping
@@ -156,6 +157,10 @@ object deps {
 
         const val kotlinxCoroutinesAndroid = "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4"
         const val okio                     = "com.squareup.okio:okio:2.10.0"
+
+        object test {
+            const val junit = "junit:junit:${versions.junit}"
+        }
         const val okHttp3                  = "com.squareup.okhttp3:okhttp:${versions.okHttp}"
         const val retrofit                 = "com.squareup.retrofit2:retrofit:${versions.retrofit}"
         const val flowPreferences          = "com.fredporciuncula:flow-preferences:1.8.0"

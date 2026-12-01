@@ -1,6 +1,5 @@
 package com.swordfish.lemuroid.lib.library.romm
 
-import android.content.Context
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.RomMRomEntity
 import com.swordfish.lemuroid.lib.library.metadata.GameMetadata
@@ -12,22 +11,20 @@ import timber.log.Timber
 /**
  * A metadata provider which delegates to the built-in libretro database and falls back to the
  * RomM mirror table when that fails to match a file (typically because of a file name like
- * "Advance Wars (USA) (Rev 1).gba"). It is inactive when no RomM server is configured, so users
- * who do not use the integration only pay for one null check per scan.
+ * "Advance Wars (USA) (Rev 1).gba"). It is inactive when no RomM server is configured, which for
+ * users without the integration is a cheap preferences read.
  */
 class RomMMetadataProvider(
-    private val appContext: Context,
+    private val romMConfig: RomMConfig,
     private val retrogradeDatabase: RetrogradeDatabase,
     private val delegate: GameMetadataProvider,
 ) : GameMetadataProvider {
     override suspend fun retrieveMetadata(storageFile: StorageFile): GameMetadata? {
         val local = delegate.retrieveMetadata(storageFile)
 
-        // A thumbnail and a name different from the file name mean the built-in database really
-        // matched the file: RomM is only a fallback. The database also contains junk entries
-        // which repeat the file name and generate dead thumbnail urls: those count as failures.
-        val matchedLocally = local?.thumbnail != null && local.name != storageFile.extensionlessName
-        if (matchedLocally || !RomMConfig(appContext).isConfigured()) {
+        if (RomMMetadata.isRealBuiltInMatch(local?.name, storageFile.name, local?.thumbnail) ||
+            !romMConfig.isConfigured()
+        ) {
             return local
         }
 
@@ -43,11 +40,14 @@ class RomMMetadataProvider(
     }
 
     private suspend fun findRomMMetadata(storageFile: StorageFile): RomMRomEntity? {
+        // The system filter prevents file names shared across platforms from picking up the
+        // metadata of another platform.
+        val systemId = storageFile.systemID?.dbname
         val dao = retrogradeDatabase.romMRomDao()
         val entity =
-            dao.findByFsName(storageFile.name)
-                ?: dao.findByFsNameNoExt(storageFile.extensionlessName)
-                ?: storageFile.crc?.let { crc -> dao.findByCrcHash(crc) }
+            dao.findByFsName(storageFile.name, systemId)
+                ?: dao.findByFsNameNoExt(storageFile.extensionlessName, systemId)
+                ?: storageFile.crc?.let { crc -> dao.findByCrcHash(crc, systemId) }
         if (entity == null) {
             Timber.d("RomM: no mirror match for ${storageFile.name}")
         }

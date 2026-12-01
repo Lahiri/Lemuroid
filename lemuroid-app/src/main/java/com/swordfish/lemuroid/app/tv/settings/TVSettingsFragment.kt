@@ -19,6 +19,7 @@ import com.swordfish.lemuroid.common.coroutines.safeCollect
 import com.swordfish.lemuroid.common.kotlin.NTuple2
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
+import com.swordfish.lemuroid.lib.savesync.romm.RomMConfig
 import dagger.android.support.AndroidSupportInjection
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -45,12 +46,15 @@ class TVSettingsFragment : LeanbackPreferenceFragmentCompat() {
     @Inject
     lateinit var saveSyncManager: SaveSyncManager
 
+    @Inject
+    lateinit var romMConfig: RomMConfig
+
     lateinit var saveSyncPreferences: SaveSyncPreferences
 
     override fun onAttach(context: Context) {
         AndroidSupportInjection.inject(this)
 
-        saveSyncPreferences = SaveSyncPreferences(saveSyncManager)
+        saveSyncPreferences = SaveSyncPreferences(saveSyncManager, romMConfig)
 
         super.onAttach(context)
     }

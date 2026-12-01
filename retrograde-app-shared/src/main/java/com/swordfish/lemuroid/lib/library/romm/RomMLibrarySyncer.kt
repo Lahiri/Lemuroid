@@ -1,6 +1,5 @@
 package com.swordfish.lemuroid.lib.library.romm
 
-import android.content.Context
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -17,63 +16,74 @@ import java.util.Locale
  * configured, so users without the integration are unaffected.
  */
 class RomMLibrarySyncer(
-    private val appContext: Context,
+    private val romMConfig: RomMConfig,
     private val retrogradeDatabase: RetrogradeDatabase,
 ) {
     /** [enabledSystemIds] holds the Lemuroid systems the user selected; empty means all of them. */
     suspend fun syncLibrary(enabledSystemIds: Set<SystemID>) {
-        val romMConfig = RomMConfig(appContext)
         if (!romMConfig.isConfigured()) return
 
         val client = RomMClient(romMConfig.getServerUrl(), romMConfig.getApiToken())
 
-        // RomM identifies a platform with a slug and a folder slug; both are mapped, and platforms
-        // which are not supported by Lemuroid cores, or not selected, are ignored.
-        val systemsByPlatformId =
-            client.getAllPlatforms()
-                .mapNotNull { platform ->
-                    RomMPlatformMapper.mapToSystem(platform.slug, platform.fsSlug)
-                        .takeIf { it in enabledSystemIds }
-                        ?.let { platform.id to it }
+        // Each rom carries the slugs of its platform, in both RomM conventions. Platforms which
+        // are not supported by Lemuroid cores, or not selected, are ignored.
+        val romsBySystem =
+            client.getAllRoms(withExtra = true)
+                .mapNotNull { rom ->
+                    RomMPlatformMapper.mapToSystem(rom.platformSlug, rom.platformFsSlug)
+                        ?.takeIf { it in enabledSystemIds }
+                        ?.let { rom to it }
                 }
-                .toMap()
 
-        val roms = client.getAllRoms(withExtra = true).filter { it.platformId in systemsByPlatformId }
-
-        retrogradeDatabase.romMRomDao().upsertAll(roms.map { it.toEntity(systemsByPlatformId.getValue(it.platformId)) })
-        retrogradeDatabase.romMRomDao().deleteNotIn(roms.map { it.id })
-
-        syncVirtualGames(roms, systemsByPlatformId)
+        updateMirror(romsBySystem)
+        syncVirtualGames(romsBySystem)
 
         romMConfig.setLastLibrarySyncError(null)
         romMConfig.setLastLibrarySyncTimestamp(System.currentTimeMillis())
-        Timber.i("RomM library sync completed with %d roms", roms.size)
+        Timber.i("RomM library sync completed with %d roms", romsBySystem.size)
     }
 
     /**
      * Virtual entries are a view of the server library: they are removed when the library sync is
-     * disabled or the RomM server is disconnected. Downloaded copies are ordinary local games and
-     * are never touched.
+     * disabled or the RomM server is disconnected, together with the stale mirror data. Downloaded
+     * copies are ordinary local games and are never touched.
      */
     suspend fun removeRemoteGames() {
         retrogradeDatabase.gameDao().deleteRemoteGames()
+        retrogradeDatabase.romMRomDao().deleteAll()
         Timber.i("RomM remote games removed")
     }
 
-    private suspend fun syncVirtualGames(
-        roms: List<RomMRom>,
-        systemsByPlatformId: Map<Int, SystemID>,
-    ) {
+    /** The whole mirror is rewritten at each sync: the server listing is its exact content. */
+    private suspend fun updateMirror(romsBySystem: List<Pair<RomMRom, SystemID>>) {
+        retrogradeDatabase.romMRomDao().deleteAll()
+        retrogradeDatabase.romMRomDao()
+            .upsertAll(romsBySystem.map { (rom, system) -> rom.toEntity(system) })
+    }
+
+    private suspend fun syncVirtualGames(romsBySystem: List<Pair<RomMRom, SystemID>>) {
         val gameDao = retrogradeDatabase.gameDao()
-        val romIds = roms.map { it.id }.toSet()
+        val romIds = romsBySystem.map { it.first.id }.toSet()
 
         // A local game with the same file name is the same rom: no virtual entry is created for it.
-        // The scanner indexes zipped roms with the name of the inner file, so the extension is
-        // dropped before comparing with the server's fs_name_no_ext.
-        val localGamesByKey =
-            gameDao.selectAll()
-                .filter { !RomMUris.isRemoteUri(it.fileUri) }
-                .associateBy { it.systemId to fileNameWithoutExtension(it.fileName).lowercase(Locale.ROOT) }
+        // The scanner indexes zipped roms with the name of the file inside them, so the actual
+        // on-disk file names from the datafiles are indexed as well.
+        val localGamesByKey = buildMap {
+            val localGames = gameDao.selectAll().filterNot { RomMUris.isRemoteUri(it.fileUri) }
+            val localGamesById = localGames.associateBy { it.id }
+            localGames.forEach { game ->
+                put(game.systemId to game.fileName.lowercase(Locale.ROOT), game)
+                put(game.systemId to fileNameWithoutExtension(game.fileName).lowercase(Locale.ROOT), game)
+            }
+            retrogradeDatabase.dataFileDao().selectAll().forEach { dataFile ->
+                localGamesById[dataFile.gameId]?.let { game ->
+                    put(
+                        game.systemId to fileNameWithoutExtension(dataFile.fileName).lowercase(Locale.ROOT),
+                        game,
+                    )
+                }
+            }
+        }
 
         val existingRemoteGames =
             gameDao.selectRemoteGames().mapNotNull { game ->
@@ -85,9 +95,10 @@ class RomMLibrarySyncer(
         val toUpdate = mutableListOf<Game>()
         val locallyAvailableRomIds = mutableSetOf<Int>()
 
-        for (rom in roms) {
-            val system = systemsByPlatformId.getValue(rom.platformId)
-            val localGame = localGamesByKey[system.dbname to rom.fsNameNoExt.lowercase(Locale.ROOT)]
+        for ((rom, system) in romsBySystem) {
+            val localGame =
+                localGamesByKey[system.dbname to rom.fsName.lowercase(Locale.ROOT)]
+                    ?: localGamesByKey[system.dbname to rom.fsNameNoExt.lowercase(Locale.ROOT)]
             if (localGame != null) {
                 locallyAvailableRomIds.add(rom.id)
                 reconcileMetadata(rom, localGame)?.let { toUpdate.add(it) }
@@ -137,13 +148,12 @@ class RomMLibrarySyncer(
         rom: RomMRom,
         localGame: Game,
     ): Game? {
-        val matchedLocally =
-            localGame.coverFrontUrl != null &&
-                localGame.title != fileNameWithoutExtension(localGame.fileName)
-        if (matchedLocally) return null
+        if (RomMMetadata.isRealBuiltInMatch(localGame.title, localGame.fileName, localGame.coverFrontUrl)) {
+            return null
+        }
 
         val name = rom.name ?: localGame.title
-        val coverUrl = rom.smallCoverUrl() ?: localGame.coverFrontUrl
+        val coverUrl = rom.smallCoverUrl(romMConfig.getServerUrl()) ?: localGame.coverFrontUrl
         if (name == localGame.title && coverUrl == localGame.coverFrontUrl) return null
 
         return localGame.copy(title = name, coverFrontUrl = coverUrl)
@@ -156,7 +166,7 @@ class RomMLibrarySyncer(
             fsName = fsName,
             fsNameNoExt = fsNameNoExt,
             name = name,
-            coverUrl = smallCoverUrl(),
+            coverUrl = smallCoverUrl(romMConfig.getServerUrl()),
             crcHash = crcHash,
         )
 
@@ -169,7 +179,7 @@ class RomMLibrarySyncer(
         title = name ?: fsNameNoExt,
         systemId = system.dbname,
         developer = null,
-        coverFrontUrl = smallCoverUrl(),
+        coverFrontUrl = smallCoverUrl(romMConfig.getServerUrl()),
         lastIndexedAt = lastIndexedAt,
     )
 }

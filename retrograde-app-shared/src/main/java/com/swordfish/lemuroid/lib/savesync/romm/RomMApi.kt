@@ -12,6 +12,7 @@ import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 
 /**
  * The subset of the RomM "classic" HTTP API which is needed for saves and states sync.
@@ -42,21 +43,20 @@ interface RomMApi {
         @Path("id") id: Int,
     ): Response<ResponseBody>
 
-    /** Returns the rom content, as a zip for multi-part roms. */
+    /** Returns the rom content, as a zip for multi-part roms. Streamed: roms can be very large. */
+    @Streaming
     @GET("api/roms/{id}/content")
     suspend fun downloadRomContent(
         @Path("id") id: Int,
     ): Response<ResponseBody>
 
-    /** RomM 5 route, which requires the rom file name in the path. */
+    /** RomM 5 route, which requires the rom file name in the path. Streamed: roms can be very large. */
+    @Streaming
     @GET("api/roms/{id}/content/{fileName}")
     suspend fun downloadRomContentByName(
         @Path("id") id: Int,
         @Path("fileName") fileName: String,
     ): Response<ResponseBody>
-
-    @GET("api/platforms")
-    suspend fun getPlatforms(): Response<ResponseBody>
 
     @GET("api/saves")
     suspend fun getSaves(): Response<ResponseBody>
@@ -97,11 +97,15 @@ interface RomMApi {
         @Part file: MultipartBody.Part,
     ): Response<ResponseBody>
 
+    /** Downloads the content of a save. Streamed: states can be very large. */
+    @Streaming
     @GET("api/saves/{id}/content")
     suspend fun downloadSave(
         @Path("id") id: Int,
     ): Response<ResponseBody>
 
+    /** Downloads the content of a state. Streamed: states can be very large. */
+    @Streaming
     @GET("api/states/{id}/content")
     suspend fun downloadState(
         @Path("id") id: Int,

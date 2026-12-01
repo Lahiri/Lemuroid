@@ -27,8 +27,8 @@ class RomMSaveSyncManager(
     private val appContext: Context,
     private val directoriesManager: DirectoriesManager,
     private val retrogradeDatabase: RetrogradeDatabase,
+    private val romMConfig: RomMConfig,
 ) : SaveSyncManager() {
-    private val romMConfig = RomMConfig(appContext)
     private val syncMutex = Mutex()
 
     override fun getProvider(): String = PROVIDER_NAME
@@ -85,7 +85,10 @@ class RomMSaveSyncManager(
         if (!romMConfig.isConfigured()) return
 
         val client = RomMClient(romMConfig.getServerUrl(), romMConfig.getApiToken())
-        val romMatcher = RomMatcher(appContext, client.getAllRoms(), retrogradeDatabase.gameDao().selectAll())
+        // Remote library entries (romm:// uris) have no local files: they never take part in the
+        // save/state sync.
+        val games = retrogradeDatabase.gameDao().selectAll().filterNot { it.fileUri.startsWith("romm://") }
+        val romMatcher = RomMatcher(appContext, client.getAllRoms(), games)
 
         syncFolder(
             client = client,

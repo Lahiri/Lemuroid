@@ -40,6 +40,9 @@ class RomMLibrarySyncWork(context: Context, workerParams: WorkerParameters) :
     @Inject
     lateinit var settingsManager: SettingsManager
 
+    @Inject
+    lateinit var romMConfig: RomMConfig
+
     override suspend fun doWork(): Result {
         AndroidWorkerInjection.inject(this)
 
@@ -56,7 +59,7 @@ class RomMLibrarySyncWork(context: Context, workerParams: WorkerParameters) :
             romMLibrarySyncer.syncLibrary(resolveEnabledSystems())
         } catch (e: Throwable) {
             Timber.e(e, "Error in RomM library sync")
-            RomMConfig(applicationContext).setLastLibrarySyncError(describeError(e))
+            romMConfig.setLastLibrarySyncError(describeError(e))
         }
 
         return Result.success()

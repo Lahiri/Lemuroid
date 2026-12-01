@@ -68,6 +68,7 @@ import com.swordfish.lemuroid.lib.saves.SavesManager
 import com.swordfish.lemuroid.lib.saves.StatesManager
 import com.swordfish.lemuroid.lib.saves.StatesPreviewManager
 import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
+import com.swordfish.lemuroid.lib.savesync.romm.RomMConfig
 import com.swordfish.lemuroid.lib.savesync.romm.RomMSaveSyncManager
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import com.swordfish.lemuroid.lib.storage.StorageProvider
@@ -163,13 +164,18 @@ abstract class LemuroidApplicationModule {
         @Provides
         @PerApp
         @JvmStatic
+        fun romMConfig(app: LemuroidApplication) = RomMConfig(app)
+
+        @Provides
+        @PerApp
+        @JvmStatic
         fun gameMetadataProvider(
-            app: LemuroidApplication,
             libretroDBManager: LibretroDBManager,
             retrogradeDatabase: RetrogradeDatabase,
+            romMConfig: RomMConfig,
         ): GameMetadataProvider =
             RomMMetadataProvider(
-                app,
+                romMConfig,
                 retrogradeDatabase,
                 LibretroDBMetadataProvider(libretroDBManager),
             )
@@ -358,15 +364,16 @@ abstract class LemuroidApplicationModule {
             context: Context,
             directoriesManager: DirectoriesManager,
             retrogradeDatabase: RetrogradeDatabase,
-        ) = RomMSaveSyncManager(context, directoriesManager, retrogradeDatabase)
+            romMConfig: RomMConfig,
+        ) = RomMSaveSyncManager(context, directoriesManager, retrogradeDatabase, romMConfig)
 
         @Provides
         @PerApp
         @JvmStatic
         fun romMLibrarySyncer(
-            context: Context,
             retrogradeDatabase: RetrogradeDatabase,
-        ) = RomMLibrarySyncer(context, retrogradeDatabase)
+            romMConfig: RomMConfig,
+        ) = RomMLibrarySyncer(romMConfig, retrogradeDatabase)
 
         @Provides
         @PerApp

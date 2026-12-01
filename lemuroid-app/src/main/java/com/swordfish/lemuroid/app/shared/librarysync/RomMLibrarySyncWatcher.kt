@@ -6,6 +6,7 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.lib.injection.PerApp
 import com.swordfish.lemuroid.lib.library.romm.RomMLibrarySyncer
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
+import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
 import com.swordfish.lemuroid.lib.savesync.romm.RomMConfig
 import com.swordfish.lemuroid.lib.savesync.romm.RomMSaveSyncManager
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,8 @@ import javax.inject.Inject
 @PerApp
 class RomMLibrarySyncWatcher @Inject constructor(
     private val appContext: Context,
+    private val romMConfig: RomMConfig,
+    private val saveSyncManager: SaveSyncManager,
     private val romMLibrarySyncer: RomMLibrarySyncer,
 ) : SharedPreferences.OnSharedPreferenceChangeListener {
     private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -58,7 +61,7 @@ class RomMLibrarySyncWatcher @Inject constructor(
                     removeRemoteGames()
                 }
             providerKey ->
-                if (preferences.getString(providerKey, "") != RomMSaveSyncManager.PROVIDER_NAME) {
+                if (saveSyncManager.getProvider() != RomMSaveSyncManager.PROVIDER_NAME) {
                     removeRemoteGames()
                 }
         }
@@ -66,9 +69,8 @@ class RomMLibrarySyncWatcher @Inject constructor(
 
     private fun isLibrarySyncActive(preferences: SharedPreferences): Boolean {
         val librarySyncKey = appContext.getString(R.string.pref_key_romm_library_sync_enable)
-        val providerKey = appContext.getString(R.string.pref_key_save_sync_provider)
-        return RomMConfig(appContext).isConfigured() &&
-            preferences.getString(providerKey, "") == RomMSaveSyncManager.PROVIDER_NAME &&
+        return romMConfig.isConfigured() &&
+            saveSyncManager.getProvider() == RomMSaveSyncManager.PROVIDER_NAME &&
             preferences.getBoolean(librarySyncKey, false)
     }
 }

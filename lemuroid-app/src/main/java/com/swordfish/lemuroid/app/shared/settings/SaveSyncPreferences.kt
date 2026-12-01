@@ -18,7 +18,10 @@ import com.swordfish.lemuroid.lib.savesync.romm.RomMConfig
 import com.swordfish.lemuroid.lib.savesync.romm.RomMSaveSyncManager
 import java.text.SimpleDateFormat
 
-class SaveSyncPreferences(private val saveSyncManager: SaveSyncManager) {
+class SaveSyncPreferences(
+    private val saveSyncManager: SaveSyncManager,
+    private val romMConfig: RomMConfig,
+) {
     fun addSaveSyncPreferences(preferenceScreen: PreferenceScreen) {
         val context = preferenceScreen.context
 
@@ -239,12 +242,11 @@ class SaveSyncPreferences(private val saveSyncManager: SaveSyncManager) {
     }
 
     private fun computeLibrarySyncInfo(context: Context): String {
-        val config = RomMConfig(context)
-        val error = config.getLastLibrarySyncError()
+        val error = romMConfig.getLastLibrarySyncError()
         if (error.isNotEmpty()) {
             return context.getString(R.string.romm_library_sync_last_failed, error)
         }
-        val timestamp = config.getLastLibrarySyncTimestamp()
+        val timestamp = romMConfig.getLastLibrarySyncTimestamp()
         val dateString =
             if (timestamp > 0) {
                 SimpleDateFormat.getDateTimeInstance().format(timestamp)

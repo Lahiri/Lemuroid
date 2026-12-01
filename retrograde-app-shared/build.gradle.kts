@@ -14,6 +14,8 @@ android {
 }
 
 dependencies {
+    testImplementation(deps.libs.test.junit)
+
     implementation(project(":retrograde-util"))
     implementation(project(":lemuroid-touchinput"))
 

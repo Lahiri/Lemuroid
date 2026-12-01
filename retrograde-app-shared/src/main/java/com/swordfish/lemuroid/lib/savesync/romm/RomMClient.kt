@@ -90,15 +90,6 @@ class RomMClient(serverUrl: String, apiToken: String) {
     /** Returns the full metadata of a single rom. */
     suspend fun getRom(romId: Int): RomMRom = decode(execute { api.getRom(romId) }, RomMRom.serializer(), "rom")
 
-    /** Fetches all the platforms available on the server. */
-    suspend fun getAllPlatforms(): List<RomMPlatform> {
-        val response = execute { api.getPlatforms() }
-        val body = response.body()?.string().orEmpty()
-        return runCatching { json.decodeFromString(listSerializer(RomMPlatform.serializer()), body) }
-            .recoverCatching { json.decodeFromString(RomMPlatformsPage.serializer(), body).items }
-            .getOrElse { throw RomMException("Failed to decode platforms response: ${it.message}") }
-    }
-
     /** Returns the content of a rom, as a zip for multi-part roms. The body must be consumed or closed. */
     suspend fun downloadRomContent(
         romId: Int,

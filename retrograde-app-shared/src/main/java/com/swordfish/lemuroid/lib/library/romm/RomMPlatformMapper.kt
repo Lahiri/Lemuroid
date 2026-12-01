@@ -25,6 +25,7 @@ object RomMPlatformMapper {
             system(SystemID.N64, "n64")
             system(SystemID.NDS, "nds")
             system(SystemID.NINTENDO_3DS, "3ds", "n3ds")
+            system(SystemID.DOS, "dos")
             system(SystemID.PSX, "psx")
             system(SystemID.PSP, "psp")
             system(SystemID.GENESIS, "genesis", "mega-drive", "megadrive")
@@ -39,7 +40,7 @@ object RomMPlatformMapper {
             system(SystemID.NGC, "ngpc", "neo-geo-pocket-color")
             system(SystemID.WS, "wonderswan")
             system(SystemID.WSC, "wonderswan-color")
-            system(SystemID.FBNEO, "arcade", "neogeo", "fbneo")
+            system(SystemID.FBNEO, "arcade", "neogeo", "neogeoaes", "neogeomvs", "fbneo")
         }
 
     fun mapToSystem(vararg slugs: String?): SystemID? =

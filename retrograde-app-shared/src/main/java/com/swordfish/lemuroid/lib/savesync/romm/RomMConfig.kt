@@ -6,74 +6,94 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.swordfish.lemuroid.lib.R
 import timber.log.Timber
+import java.io.File
 
-/** Holds the RomM server configuration (base URL and Client API Token). */
+/**
+ * Holds the RomM server configuration. The API token is the only secret: it is stored encrypted at
+ * rest. Everything else (the server url and the sync timestamps, which are not secrets) lives in a
+ * plain preferences file, so [isConfigured] never touches the keystore for users without a server.
+ *
+ * Both files are excluded from backups, so the credentials never leave the device.
+ */
 class RomMConfig(private val appContext: Context) {
-    // The credentials are stored in a dedicated preferences file which is excluded from backups, so
-    // that they never leave the device. The API token is additionally encrypted at rest.
-    private val sharedPreferences: SharedPreferences by lazy { createSharedPreferences() }
+    private val plainPreferences: SharedPreferences by lazy {
+        appContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+    }
 
-    fun getServerUrl(): String =
-        sharedPreferences.getString(appContext.getString(R.string.pref_key_romm_server_url), "") ?: ""
+    private val securePreferences: SharedPreferences by lazy { createSharedPreferences() }
+
+    /**
+     * Users who paired before the plain/secure split keep the url in the encrypted file: opening
+     * the secure file moves it to the plain one. For everyone else this never touches the
+     * keystore, so [isConfigured] stays cheap for users without a server.
+     */
+    fun getServerUrl(): String {
+        val key = appContext.getString(R.string.pref_key_romm_server_url)
+        val url = plainPreferences.getString(key, "") ?: ""
+        if (url.isNotEmpty() || !secureFileExists()) return url
+        securePreferences.getString(key, null) // Triggers the one-time migration.
+        return plainPreferences.getString(key, "") ?: ""
+    }
 
     fun getApiToken(): String =
-        sharedPreferences.getString(appContext.getString(R.string.pref_key_romm_api_token), "") ?: ""
+        securePreferences.getString(appContext.getString(R.string.pref_key_romm_api_token), "") ?: ""
 
+    /** Cheap check for users without a server: the keystore is only opened when a url is set. */
     fun isConfigured(): Boolean = getServerUrl().isNotEmpty() && getApiToken().isNotEmpty()
 
     fun saveConfig(
         serverUrl: String,
         apiToken: String,
     ) {
-        sharedPreferences
+        plainPreferences
             .edit()
             .putString(appContext.getString(R.string.pref_key_romm_server_url), normalizeServerUrl(serverUrl))
+            .apply()
+        securePreferences
+            .edit()
             .putString(appContext.getString(R.string.pref_key_romm_api_token), apiToken.trim())
             .apply()
     }
 
     fun clearConfig() {
-        sharedPreferences
+        plainPreferences
             .edit()
             .remove(appContext.getString(R.string.pref_key_romm_server_url))
-            .remove(appContext.getString(R.string.pref_key_romm_api_token))
             .remove(appContext.getString(R.string.pref_key_romm_last_sync))
             .remove(appContext.getString(R.string.pref_key_romm_last_library_sync))
             .remove(appContext.getString(R.string.pref_key_romm_last_library_sync_error))
             .apply()
+        securePreferences
+            .edit()
+            .remove(appContext.getString(R.string.pref_key_romm_api_token))
+            .apply()
     }
 
     fun getLastSyncTimestamp(): Long =
-        sharedPreferences.getLong(
-            appContext.getString(R.string.pref_key_romm_last_sync),
-            0,
-        )
+        plainPreferences.getLong(appContext.getString(R.string.pref_key_romm_last_sync), 0)
 
     fun setLastSyncTimestamp(timestamp: Long) {
-        sharedPreferences
+        plainPreferences
             .edit()
             .putLong(appContext.getString(R.string.pref_key_romm_last_sync), timestamp)
             .apply()
     }
 
     fun getLastLibrarySyncTimestamp(): Long =
-        sharedPreferences.getLong(
-            appContext.getString(R.string.pref_key_romm_last_library_sync),
-            0,
-        )
+        plainPreferences.getLong(appContext.getString(R.string.pref_key_romm_last_library_sync), 0)
 
     fun setLastLibrarySyncTimestamp(timestamp: Long) {
-        sharedPreferences
+        plainPreferences
             .edit()
             .putLong(appContext.getString(R.string.pref_key_romm_last_library_sync), timestamp)
             .apply()
     }
 
     fun getLastLibrarySyncError(): String =
-        sharedPreferences.getString(appContext.getString(R.string.pref_key_romm_last_library_sync_error), "") ?: ""
+        plainPreferences.getString(appContext.getString(R.string.pref_key_romm_last_library_sync_error), "") ?: ""
 
     fun setLastLibrarySyncError(error: String?) {
-        sharedPreferences
+        plainPreferences
             .edit()
             .putString(appContext.getString(R.string.pref_key_romm_last_library_sync_error), error.orEmpty())
             .apply()
@@ -85,10 +105,10 @@ class RomMConfig(private val appContext: Context) {
                 .onFailure { Timber.e(it, "RomM: encrypted preferences unavailable.") }
                 .getOrNull()
 
-        // In the unlikely case the keystore is broken we fall back to the legacy plain file, rather
-        // than making the whole sync feature unusable.
+        // In the unlikely case the keystore is broken we fall back to a plain file, rather than
+        // making the whole sync feature unusable.
         if (secure == null) {
-            return appContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+            return appContext.getSharedPreferences(SECURE_PREFS_FILE, Context.MODE_PRIVATE)
         }
 
         migrateLegacyConfig(secure)
@@ -110,23 +130,49 @@ class RomMConfig(private val appContext: Context) {
     }
 
     /**
-     * One-time migration of the previously unencrypted configuration, so that users who already
-     * paired their server are not logged out.
+     * One-time migration of the previous layouts, so that users who already paired their server are
+     * not logged out. The token moves to (or stays in) the encrypted file, everything else moves
+     * to the plain one. In the layouts before the split, the plaintext token lived in this very
+     * same plain file.
      */
     private fun migrateLegacyConfig(secure: SharedPreferences) {
-        val legacy = appContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
-        if (legacy.all.isEmpty()) return
+        val tokenKey = appContext.getString(R.string.pref_key_romm_api_token)
+        val token = plainPreferences.getString(tokenKey, null)
+        if (token != null) {
+            secure.edit().putString(tokenKey, token).apply()
+            plainPreferences.edit().remove(tokenKey).apply()
+        }
 
-        val editor = secure.edit()
-        legacy.all.forEach { (key, value) ->
-            when (value) {
-                is String -> editor.putString(key, value)
-                is Long -> editor.putLong(key, value)
+        val url =
+            plainPreferences.getString(appContext.getString(R.string.pref_key_romm_server_url), null)
+                ?: secure.getString(appContext.getString(R.string.pref_key_romm_server_url), null)
+        if (url != null) {
+            plainPreferences.edit().putString(appContext.getString(R.string.pref_key_romm_server_url), url).apply()
+        }
+
+        // Timestamps and errors are not secrets: they are moved to the plain file, which can be
+        // read without touching the keystore.
+        listOf(
+            R.string.pref_key_romm_last_sync,
+            R.string.pref_key_romm_last_library_sync,
+            R.string.pref_key_romm_last_library_sync_error,
+        ).forEach { resId ->
+            val key = appContext.getString(resId)
+            val value = plainPreferences.all[key] ?: secure.all[key]
+            if (value != null) {
+                when (value) {
+                    is String -> plainPreferences.edit().putString(key, value).apply()
+                    is Long -> plainPreferences.edit().putLong(key, value).apply()
+                }
+                secure.edit().remove(key).apply()
             }
         }
-        editor.apply()
-        legacy.edit().clear().apply()
+
+        secure.edit().remove(appContext.getString(R.string.pref_key_romm_server_url)).apply()
     }
+
+    private fun secureFileExists(): Boolean =
+        File(appContext.applicationInfo.dataDir, "shared_prefs/$SECURE_PREFS_FILE.xml").exists()
 
     companion object {
         private const val PREFS_FILE = "romm_config"
