@@ -114,6 +114,25 @@
     <string name="romm_scan">Scan QR code</string>
     <string name="romm_scan_invalid">This QR code does not contain a valid RomM pairing code</string>
 
+    <string name="settings_romm_library_sync_enable">Synchronize library</string>
+    <string name="settings_romm_library_sync_enable_description">Show the games hosted on the RomM server in the library, and download them on demand</string>
+    <string name="settings_romm_library_sync_systems">Synchronize platforms</string>
+    <string name="settings_romm_library_sync_systems_description">Select which platforms to synchronize. When empty, all supported platforms are synchronized.</string>
+    <string name="settings_romm_library_sync_refresh">Manual library sync</string>
+    <string name="settings_romm_library_sync_refresh_description">Perform a manual library sync now.\n%1$s</string>
+    <string name="romm_library_sync_notification_title">Synchronizing RomM library</string>
+    <string name="romm_library_sync_notification_message">The RomM library is being updated</string>
+    <string name="romm_library_sync_last_completed">Last sync: %1$s</string>
+    <string name="romm_library_sync_last_failed">Last sync failed: %1$s</string>
+    <string name="romm_library_sync_never_synced">Last sync: -</string>
+    <string name="romm_insufficient_scopes">The API token does not have the required permissions. Re-pair the server with a token including the roms.read scope.</string>
+    <string name="romm_download_confirm">Download %1$s from the RomM server?</string>
+    <string name="romm_download_progress">Downloading…</string>
+    <string name="romm_download_indexing">Updating the library…</string>
+    <string name="romm_download_failed">Download failed: %1$s</string>
+    <string name="romm_download_no_folder">Select a ROM library folder in the settings before downloading</string>
+    <string name="romm_download_complete">Download complete</string>
+
     <string name="game_context_menu_add_to_favorites">Add to favorites</string>
     <string name="game_context_menu_remove_from_favorites">Remove from favorites</string>
     <string name="game_context_menu_resume">Resume</string>

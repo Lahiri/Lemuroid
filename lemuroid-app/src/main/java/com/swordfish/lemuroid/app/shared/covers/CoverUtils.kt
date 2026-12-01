@@ -1,6 +1,9 @@
 package com.swordfish.lemuroid.app.shared.covers
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.widget.ImageView
 import coil.ImageLoader
 import coil.disk.DiskCache
@@ -11,15 +14,24 @@ import coil.request.CachePolicy
 import com.swordfish.lemuroid.common.drawable.TextDrawable
 import com.swordfish.lemuroid.common.graphics.ColorUtils
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.library.romm.RomMUris
 import kotlinx.coroutines.Dispatchers
 import okhttp3.OkHttpClient
 
 object CoverUtils {
+    // Remote RomM games are desaturated, to distinguish them from the locally available ones.
+    private val DESATURATION_FILTER =
+        ColorMatrixColorFilter(
+            ColorMatrix().apply { setSaturation(0f) },
+        )
+
     fun loadCover(
         game: Game,
         imageView: ImageView?,
     ) {
         if (imageView == null) return
+
+        imageView.colorFilter = if (RomMUris.isRemoteUri(game.fileUri)) DESATURATION_FILTER else null
 
         imageView.load(game.displayCoverUrl(), imageView.context.imageLoader) {
             val fallbackDrawable = getFallbackDrawable(game)
@@ -54,7 +66,11 @@ object CoverUtils {
             .build()
     }
 
-    fun getFallbackDrawable(game: Game) = TextDrawable(computeTitle(game), computeColor(game))
+    fun getFallbackDrawable(game: Game) =
+        TextDrawable(
+            computeTitle(game),
+            if (RomMUris.isRemoteUri(game.fileUri)) Color.LTGRAY else computeColor(game),
+        )
 
     fun getFallbackRemoteUrl(game: Game): String {
         val color = Integer.toHexString(computeColor(game)).substring(2)

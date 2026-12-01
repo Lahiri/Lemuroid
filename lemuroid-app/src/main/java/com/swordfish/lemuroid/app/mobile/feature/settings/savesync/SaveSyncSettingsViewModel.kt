@@ -11,9 +11,11 @@ import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.savesync.Provider
 import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
+import com.swordfish.lemuroid.lib.savesync.romm.RomMConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.text.SimpleDateFormat
 
 class SaveSyncSettingsViewModel(
     private val application: Application,
@@ -35,6 +37,7 @@ class SaveSyncSettingsViewModel(
         val configInfo: String = "",
         val savesSpace: String = "",
         val lastSyncInfo: String = "",
+        val librarySyncInfo: String = "",
         val coreNames: List<String> = emptyList(),
         val coreVisibleNames: List<String> = emptyList(),
         val provider: String = "",
@@ -75,6 +78,7 @@ class SaveSyncSettingsViewModel(
             configInfo = saveSyncManager.getConfigInfo(),
             savesSpace = saveSyncManager.computeSavesSpace(),
             lastSyncInfo = saveSyncManager.getLastSyncInfo(),
+            librarySyncInfo = computeLibrarySyncInfo(),
             coreNames = computeCoreNames(),
             coreVisibleNames = computeCoreVisibleNames(),
             provider = saveSyncManager.getProvider(),
@@ -82,6 +86,22 @@ class SaveSyncSettingsViewModel(
             providers = providers,
             selectedProviderId = selectedProviderId,
         )
+    }
+
+    private fun computeLibrarySyncInfo(): String {
+        val romMConfig = RomMConfig(application)
+        val error = romMConfig.getLastLibrarySyncError()
+        if (error.isNotEmpty()) {
+            return application.getString(R.string.romm_library_sync_last_failed, error)
+        }
+        val timestamp = romMConfig.getLastLibrarySyncTimestamp()
+        val dateString =
+            if (timestamp > 0) {
+                SimpleDateFormat.getDateTimeInstance().format(timestamp)
+            } else {
+                "-"
+            }
+        return application.getString(R.string.romm_library_sync_last_completed, dateString)
     }
 
     private fun resolveProviderId(

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
@@ -12,6 +13,7 @@ import coil.request.ImageRequest
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.swordfish.lemuroid.app.shared.covers.CoverUtils
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.library.romm.RomMUris
 
 @Composable
 fun LemuroidGameImage(
@@ -24,6 +26,16 @@ fun LemuroidGameImage(
         }
 
     val fallbackPainter = rememberDrawablePainter(drawable = fallbackDrawable)
+
+    // Remote RomM games are desaturated, to distinguish them from the locally available ones.
+    val desaturationFilter =
+        remember(game) {
+            if (RomMUris.isRemoteUri(game.fileUri)) {
+                ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
+            } else {
+                null
+            }
+        }
 
     AsyncImage(
         model =
@@ -38,5 +50,6 @@ fun LemuroidGameImage(
         fallback = fallbackPainter,
         error = fallbackPainter,
         contentScale = ContentScale.Crop,
+        colorFilter = desaturationFilter,
     )
 }

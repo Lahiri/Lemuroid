@@ -81,7 +81,11 @@ class StorageFrameworkPickerLauncher : RetrogradeActivity() {
                 )
             }
 
-        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Write access is required to download roms into the library folder.
+        contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        )
     }
 
     private fun startLibraryIndexWork() {

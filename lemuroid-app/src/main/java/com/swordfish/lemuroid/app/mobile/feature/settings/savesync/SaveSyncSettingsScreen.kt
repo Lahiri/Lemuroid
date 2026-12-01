@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.shared.librarysync.RomMLibrarySyncWork
 import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidCardSettingsGroup
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsList
@@ -23,6 +24,8 @@ import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsSwitch
 import com.swordfish.lemuroid.app.utils.android.settings.booleanPreferenceState
 import com.swordfish.lemuroid.app.utils.android.settings.indexPreferenceState
 import com.swordfish.lemuroid.app.utils.android.settings.stringsSetPreferenceState
+import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.savesync.romm.RomMSaveSyncManager
 
 @Composable
 fun SaveSyncSettingsScreen(
@@ -128,6 +131,51 @@ fun SaveSyncSettingsScreen(
                 enabled = saveSyncState.isConfigured && !isSyncInProgress,
                 onClick = { SaveSyncWork.enqueueManualWork(context) },
             )
+        }
+
+        if (saveSyncState.isConfigured && saveSyncState.provider == RomMSaveSyncManager.PROVIDER_NAME) {
+            LemuroidCardSettingsGroup {
+                val librarySyncEnabled =
+                    booleanPreferenceState(R.string.pref_key_romm_library_sync_enable, default = false)
+                LemuroidSettingsSwitch(
+                    state = librarySyncEnabled,
+                    title = { Text(text = stringResource(id = R.string.settings_romm_library_sync_enable)) },
+                    subtitle = {
+                        Text(text = stringResource(id = R.string.settings_romm_library_sync_enable_description))
+                    },
+                    enabled = !isSyncInProgress,
+                )
+                val systems = GameSystem.all()
+                LemuroidSettingsListMultiSelect(
+                    state =
+                        stringsSetPreferenceState(
+                            stringResource(R.string.pref_key_romm_library_sync_systems),
+                            emptySet(),
+                        ),
+                    title = { Text(text = stringResource(id = R.string.settings_romm_library_sync_systems)) },
+                    subtitle = {
+                        Text(text = stringResource(id = R.string.settings_romm_library_sync_systems_description))
+                    },
+                    entryValues = systems.map { it.id.dbname },
+                    entries = systems.map { context.getString(it.titleResId) },
+                    enabled = librarySyncEnabled.value && !isSyncInProgress,
+                    confirmButton = stringResource(id = R.string.ok),
+                )
+                LemuroidSettingsMenuLink(
+                    title = { Text(text = stringResource(id = R.string.settings_romm_library_sync_refresh)) },
+                    subtitle = {
+                        Text(
+                            text =
+                                stringResource(
+                                    id = R.string.settings_romm_library_sync_refresh_description,
+                                    saveSyncState.librarySyncInfo,
+                                ),
+                        )
+                    },
+                    enabled = librarySyncEnabled.value && !isSyncInProgress,
+                    onClick = { RomMLibrarySyncWork.enqueueManualWork(context) },
+                )
+            }
         }
     }
 }

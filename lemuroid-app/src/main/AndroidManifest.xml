@@ -130,6 +130,10 @@
             android:theme="@style/LemuroidMaterialTheme" />
 
         <activity
+            android:name="com.swordfish.lemuroid.app.shared.game.RomMRomDownloadActivity"
+            android:theme="@style/LemuroidMaterialTheme" />
+
+        <activity
             android:name=".app.tv.input.TVGamePadBindingActivity"
             android:theme="@style/Theme.Leanback.GuidedStep" />
 

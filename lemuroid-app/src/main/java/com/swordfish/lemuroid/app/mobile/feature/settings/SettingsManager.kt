@@ -42,6 +42,11 @@ class SettingsManager(private val context: Context, sharedPreferences: Lazy<Shar
 
     suspend fun syncSaves() = booleanPreference(R.string.pref_key_save_sync_enable, true)
 
+    suspend fun rommLibrarySyncEnabled() = booleanPreference(R.string.pref_key_romm_library_sync_enable, false)
+
+    /** The Lemuroid systems selected for the RomM library sync; empty means all of them. */
+    suspend fun rommLibrarySyncSystems() = stringSetPreference(R.string.pref_key_romm_library_sync_systems, setOf())
+
     suspend fun syncStatesCores() = stringSetPreference(R.string.pref_key_save_sync_cores, setOf())
 
     suspend fun enableRumble() = booleanPreference(R.string.pref_key_enable_rumble, false)
