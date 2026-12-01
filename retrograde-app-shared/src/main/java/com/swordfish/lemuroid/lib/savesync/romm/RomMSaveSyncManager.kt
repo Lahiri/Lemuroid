@@ -1,12 +1,13 @@
 package com.swordfish.lemuroid.lib.savesync.romm
 
+import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import com.swordfish.lemuroid.common.kotlin.calculateMd5
+import com.swordfish.lemuroid.lib.R
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import com.swordfish.lemuroid.lib.saves.StatesManager
 import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import kotlinx.coroutines.Dispatchers
@@ -18,9 +19,8 @@ import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
-import java.time.OffsetDateTime
-import java.time.format.DateTimeParseException
 import java.util.Locale
+import java.util.TimeZone
 import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 
@@ -37,33 +37,30 @@ class RomMSaveSyncManager(
     private val romMConfig = RomMConfig(appContext)
     private val syncMutex = Mutex()
 
-    private var lastSyncTimestamp: Long
-        get() = romMConfig.getLastSyncTimestamp()
-        set(value) = romMConfig.setLastSyncTimestamp(value)
-
     override fun getProvider(): String = PROVIDER_NAME
 
-    override fun getSettingsActivity(): Class<out android.app.Activity>? = null
+    override fun getSettingsActivity(): Class<out Activity>? = null
 
     override fun isSupported(): Boolean = true
 
     override fun isConfigured(): Boolean = romMConfig.isConfigured()
 
     override fun getLastSyncInfo(): String {
+        val lastSyncTimestamp = romMConfig.getLastSyncTimestamp()
         val dateString =
             if (lastSyncTimestamp > 0) {
                 SimpleDateFormat.getDateTimeInstance().format(lastSyncTimestamp)
             } else {
                 "-"
             }
-        return appContext.getString(com.swordfish.lemuroid.lib.R.string.romm_last_sync_completed, dateString)
+        return appContext.getString(R.string.romm_last_sync_completed, dateString)
     }
 
     override fun getConfigInfo(): String {
         return if (romMConfig.isConfigured()) {
-            appContext.getString(com.swordfish.lemuroid.lib.R.string.romm_connected_summary, romMConfig.getServerUrl())
+            appContext.getString(R.string.romm_connected_summary, romMConfig.getServerUrl())
         } else {
-            appContext.getString(com.swordfish.lemuroid.lib.R.string.romm_connected_none_summary)
+            appContext.getString(R.string.romm_connected_none_summary)
         }
     }
 
@@ -94,138 +91,131 @@ class RomMSaveSyncManager(
         if (!romMConfig.isConfigured()) return
 
         val client = RomMClient(romMConfig.getServerUrl(), romMConfig.getApiToken())
-
-        val remoteRoms = client.getAllRoms()
-        val remoteSaves = dedupeRemoteAssets(client.getAllSaves())
-        val remoteStates = dedupeRemoteAssets(client.getAllStates())
-
-        val romMatcher = RomMatcher(remoteRoms)
-        val games = retrogradeDatabase.gameDao().selectAll()
-        val gamesByFileName = games.associateBy { it.fileName }
-        val gamesByRomId: Map<Int, Game> =
-            games.mapNotNull { game ->
-                romMatcher.matchRom(game.fileName, game)?.let { rom: RomMRom -> rom.id to game }
-            }.toMap()
+        val romMatcher = RomMatcher(client.getAllRoms(), retrogradeDatabase.gameDao().selectAll())
 
         syncFolder(
             client = client,
             localDirectory = directoriesManager.getSavesDirectory(),
-            remoteAssets = remoteSaves,
-            isState = false,
-            localFilesFilter = { it.extension.equals(SAVE_EXTENSION, ignoreCase = true) },
+            remoteAssets = client.getAllSaves(),
             romMatcher = romMatcher,
-            gamesByFileName = gamesByFileName,
-            gamesByRomId = gamesByRomId,
+            emulator = null,
         )
 
         if (cores.isNotEmpty()) {
-            for (core in cores.map { it.coreName }) {
+            val remoteStates = client.getAllStates()
+            cores.forEach { core ->
                 syncFolder(
                     client = client,
-                    localDirectory = File(directoriesManager.getStatesDirectory(), core),
+                    localDirectory = File(directoriesManager.getStatesDirectory(), core.coreName),
                     remoteAssets = remoteStates,
-                    isState = true,
-                    localFilesFilter = { file ->
-                        isStateFile(file.name) && !file.name.endsWith(STATE_METADATA_SUFFIX)
-                    },
                     romMatcher = romMatcher,
-                    gamesByFileName = gamesByFileName,
-                    gamesByRomId = gamesByRomId,
-                    emulator = core,
+                    emulator = core.coreName,
                 )
             }
         }
 
-        lastSyncTimestamp = System.currentTimeMillis()
+        romMConfig.setLastSyncTimestamp(System.currentTimeMillis())
     }
 
-    /** In case the server returns multiple versions for the same asset, only the latest one is synced. */
-    private fun dedupeRemoteAssets(assets: List<RomMAsset>): List<RomMAsset> {
-        return assets
-            .groupBy { it.romId to it.fileName.lowercase(Locale.getDefault()) }
-            .map { (_, versions) -> versions.maxByOrNull { it.updatedAt ?: "" }!! }
-    }
-
-    /** Syncs a local folder of save/state files against the corresponding remote assets. */
+    /** Syncs a local folder of saves (emulator is null) or states against the corresponding remote assets. */
     private suspend fun syncFolder(
         client: RomMClient,
         localDirectory: File,
         remoteAssets: List<RomMAsset>,
-        isState: Boolean,
-        localFilesFilter: (File) -> Boolean,
         romMatcher: RomMatcher,
-        gamesByFileName: Map<String, Game>,
-        gamesByRomId: Map<Int, Game>,
-        emulator: String? = null,
+        emulator: String?,
     ) {
-        if (!localDirectory.exists()) return
+        val isState = emulator != null
 
-        val localFiles =
-            localDirectory.walkBottomUp()
-                .filter { it.isFile && it.length() > 0 && localFilesFilter(it) }
-                .toList()
+        // In case the server returns multiple versions for the same asset, only the latest one is synced.
+        val remoteAssetsByKey =
+            remoteAssets
+                .groupBy { assetKey(it.romId, it.fileName) }
+                .mapValues { (_, versions) -> versions.maxBy { it.updatedAt.orEmpty() } }
 
-        val matchedRemoteKeys = mutableSetOf<Pair<Int, String>>()
+        val handledKeys = mutableSetOf<Pair<Int, String>>()
 
-        // Push and update local files.
-        localFiles.forEach { localFile ->
-            val info = resolveLocalFileInfo(localFile, romMatcher, gamesByFileName, isState) ?: return@forEach
-            val remoteAsset = findLatestRemoteAsset(remoteAssets, info.rom.id, info.remoteFileName)
-            handleLocalFile(client, localFile, remoteAsset, info, isState, emulator)
-            remoteAsset?.let { matchedRemoteKeys.add(assetKey(it)) }
-        }
+        localDirectory.listFiles().orEmpty()
+            .filter { it.isFile && it.length() > 0 }
+            .forEach { localFile ->
+                val (baseName, suffix) = splitFileName(localFile.name, isState) ?: return@forEach
+                val game = romMatcher.findGameForLocalFile(baseName, isState) ?: return@forEach
+                val rom = romMatcher.findRomForGame(game) ?: return@forEach
+                val remoteFileName = "${remoteBaseName(rom, emulator)}$suffix"
+                val key = assetKey(rom.id, remoteFileName)
+                handledKeys.add(key)
 
-        // Download remote files which do not exist locally.
-        remoteAssets
+                runCatching {
+                    handleLocalFile(client, localFile, remoteAssetsByKey[key], remoteFileName, rom.id, emulator)
+                }.onFailure {
+                    Timber.e(it, "RomM: failed to sync $localFile")
+                }
+            }
+
+        remoteAssetsByKey
+            .filterKeys { it !in handledKeys }
+            .values
             .filter { it.fileSizeBytes != 0L }
             .forEach { asset ->
-                if (matchedRemoteKeys.contains(assetKey(asset))) return@forEach
-                val rom = romMatcher.getRomById(asset.romId) ?: return@forEach
-                val localFile = computeLocalFile(rom, asset, gamesByRomId, localDirectory, isState) ?: return@forEach
-                handleRemoteOnlyFile(client, asset, localFile, isState)
+                val localFile = computeLocalFile(asset, romMatcher, localDirectory, emulator) ?: return@forEach
+
+                // Never overwrite a local file which could not be paired with its remote counterpart.
+                if (localFile.exists()) return@forEach
+
+                runCatching {
+                    Timber.i("RomM: downloading remote-only file ${asset.fileName}")
+                    downloadAsset(client, asset, isState, localFile)
+                }.onFailure {
+                    Timber.e(it, "RomM: failed to download ${asset.fileName}")
+                }
             }
     }
 
-    private fun assetKey(asset: RomMAsset) = asset.romId to asset.fileName.lowercase(Locale.getDefault())
+    private fun assetKey(
+        romId: Int,
+        fileName: String,
+    ) = romId to fileName.lowercase(Locale.ROOT)
 
     private suspend fun handleLocalFile(
         client: RomMClient,
         localFile: File,
         remoteAsset: RomMAsset?,
-        info: LocalFileInfo,
-        isState: Boolean,
+        remoteFileName: String,
+        romId: Int,
         emulator: String?,
     ) {
         if (remoteAsset == null) {
             Timber.i("RomM: uploading local-only file $localFile")
-            uploadAsset(client, localFile, info.remoteFileName, emulator, isState, null, info.rom.id)
+            uploadAsset(client, localFile, remoteFileName, romId, emulator, null)
             return
         }
 
-        val remoteUpdatedAt = parseTimestamp(remoteAsset.updatedAt) ?: 0
+        val remoteUpdatedAt = parseTimestamp(remoteAsset.updatedAt) ?: return
+        val localUpdatedAt = localFile.lastModified()
 
-        when {
-            remoteAsset.updatedAt == null -> return
-            remoteUpdatedAt < localFile.lastModified() -> {
-                if (isSameContent(remoteAsset, localFile)) return
-                Timber.i("RomM: uploading updated file $localFile")
-                uploadAsset(client, localFile, info.remoteFileName, emulator, isState, remoteAsset.id, info.rom.id)
-            }
-            remoteUpdatedAt > localFile.lastModified() -> {
-                Timber.i("RomM: downloading updated file $localFile")
-                client.downloadAsset(remoteAsset, isState, localFile)
-                localFile.setLastModified(remoteUpdatedAt)
-            }
+        if (remoteUpdatedAt == localUpdatedAt) return
+
+        if (isSameContent(remoteAsset, localFile)) {
+            // Align the timestamps, so that the next sync doesn't need to compare the content again.
+            localFile.setLastModified(remoteUpdatedAt)
+            return
+        }
+
+        if (remoteUpdatedAt < localUpdatedAt) {
+            Timber.i("RomM: uploading updated file $localFile")
+            uploadAsset(client, localFile, remoteFileName, romId, emulator, remoteAsset.id)
+        } else {
+            Timber.i("RomM: downloading updated file $localFile")
+            downloadAsset(client, remoteAsset, emulator != null, localFile)
         }
     }
 
-    private suspend fun handleRemoteOnlyFile(
+    private suspend fun downloadAsset(
         client: RomMClient,
         asset: RomMAsset,
-        localFile: File,
         isState: Boolean,
+        localFile: File,
     ) {
-        Timber.i("RomM: downloading remote-only file ${asset.fileName}")
         client.downloadAsset(asset, isState, localFile)
         parseTimestamp(asset.updatedAt)?.let { localFile.setLastModified(it) }
     }
@@ -234,126 +224,49 @@ class RomMSaveSyncManager(
         client: RomMClient,
         localFile: File,
         remoteFileName: String,
+        romId: Int,
         emulator: String?,
-        isState: Boolean,
         existingAssetId: Int?,
-        romId: Int,
-    ): RomMAsset? {
-        return runCatching {
-            if (existingAssetId != null) {
-                if (isState) {
-                    client.updateState(existingAssetId, localFile, remoteFileName, emulator, romId)
-                } else {
-                    client.updateSave(existingAssetId, localFile, remoteFileName, emulator, romId)
-                }
+    ) {
+        val uploadedAsset =
+            if (emulator != null) {
+                client.uploadState(localFile, remoteFileName, romId, emulator, existingAssetId)
             } else {
-                if (isState) {
-                    client.uploadState(localFile, remoteFileName, emulator, romId)
-                } else {
-                    client.uploadSave(localFile, remoteFileName, emulator, romId)
-                }
+                client.uploadSave(localFile, remoteFileName, romId, existingAssetId)
             }
-        }.onFailure {
-            Timber.e(it, "RomM: failed to upload $localFile")
-        }.getOrNull()?.also { uploadedAsset ->
-            // Stamp the local file with the server timestamp, so that the next sync is a no-op.
-            parseTimestamp(uploadedAsset.updatedAt)?.let { localFile.setLastModified(it) }
-        }
+
+        // Stamp the local file with the server timestamp, so that the next sync is a no-op.
+        parseTimestamp(uploadedAsset?.updatedAt)?.let { localFile.setLastModified(it) }
     }
 
-    /** Extracts the rom and the remote file name for a local save/state file, or null if unmatched. */
-    private fun resolveLocalFileInfo(
-        localFile: File,
-        romMatcher: RomMatcher,
-        gamesByFileName: Map<String, Game>,
-        isState: Boolean,
-    ): LocalFileInfo? {
-        val gameFileName = extractGameFileName(localFile.name, isState) ?: return null
-        val game = gamesByFileName[gameFileName]
-        val rom = romMatcher.matchRom(gameFileName, game) ?: return null
-        return LocalFileInfo(rom, computeRemoteFileName(rom, localFile.name, isState))
-    }
-
-    /** Removes state suffixes (.state, .slotN) from a state file name to get back the game file name. */
-    private fun extractGameFileName(
-        fileName: String,
-        isState: Boolean,
-    ): String? {
-        if (!isState) return fileName.substringBeforeLast(".", "")
-        return when {
-            fileName.endsWith(".state") -> fileName.removeSuffix(".state")
-            STATE_SLOT_REGEX.containsMatchIn(fileName) -> fileName.substringBeforeLast(".slot")
-            else -> null
-        }
-    }
-
-    private fun computeRemoteFileName(
-        rom: RomMRom,
-        localFileName: String,
-        isState: Boolean,
-    ): String {
-        // Local state names are <gameFileName>.state or <gameFileName>.slotN; keep the suffix.
-        val suffix =
-            when {
-                !isState -> ".$SAVE_EXTENSION"
-                localFileName.endsWith(".state") -> ".state"
-                STATE_SLOT_REGEX.containsMatchIn(localFileName) -> "." + localFileName.substringAfterLast(".slot")
-                else -> ".state"
-            }
-        return "${rom.fsNameNoExt}$suffix"
-    }
-
+    /**
+     * Only the assets which follow Lemuroid's own naming scheme are downloaded. Assets created by
+     * other clients (e.g. the RomM web player snapshots) are left untouched on the server.
+     */
     private fun computeLocalFile(
-        rom: RomMRom,
         asset: RomMAsset,
-        gamesByRomId: Map<Int, Game>,
+        romMatcher: RomMatcher,
         localDirectory: File,
-        isState: Boolean,
+        emulator: String?,
     ): File? {
-        // Only assets which follow Lemuroid's own naming scheme are downloaded. Assets created
-        // by other clients (e.g. the RomM web player snapshots) are left untouched on the server.
-        val suffix = computeLemuroidSuffix(rom, asset.fileName, isState) ?: return null
+        val isState = emulator != null
+        val rom = romMatcher.getRomById(asset.romId) ?: return null
+        val (baseName, suffix) = splitFileName(asset.fileName, isState) ?: return null
+        if (!baseName.equals(remoteBaseName(rom, emulator), ignoreCase = true)) return null
 
-        // The local file name is derived from the local game file name, which may differ from fsNameNoExt.
-        val game = gamesByRomId[rom.id] ?: return null
-
-        val localFileName =
-            if (isState) {
-                "${game.fileName}$suffix"
-            } else {
-                "${game.fileName.substringBeforeLast(".", "")}.$SAVE_EXTENSION"
-            }
-        return File(localDirectory, localFileName)
+        // The local file name is derived from the local game file name, which may differ from the remote one.
+        val game = romMatcher.findGameForRom(rom.id) ?: return null
+        return File(localDirectory, "${localBaseName(game, isState)}$suffix")
     }
 
-    /** The suffix of the remote file name if it matches Lemuroid's naming scheme, or null otherwise. */
-    private fun computeLemuroidSuffix(
+    /**
+     * States are not portable across cores, so the core is part of the remote state name. The server
+     * identifies assets by name, and doesn't reliably keep the emulator, so this keeps them separated.
+     */
+    private fun remoteBaseName(
         rom: RomMRom,
-        fileName: String,
-        isState: Boolean,
-    ): String? {
-        val baseName = rom.fsNameNoExt.lowercase(Locale.getDefault())
-        val assetName = fileName.lowercase(Locale.getDefault())
-        return when {
-            assetName == "$baseName.$SAVE_EXTENSION" -> ".$SAVE_EXTENSION"
-            isState && assetName == "$baseName.state" -> ".state"
-            isState ->
-                (1..StatesManager.MAX_STATES).firstNotNullOfOrNull { slot ->
-                    if (assetName == "$baseName.slot$slot") ".slot$slot" else null
-                }
-            else -> null
-        }
-    }
-
-    private fun findLatestRemoteAsset(
-        remoteAssets: List<RomMAsset>,
-        romId: Int,
-        remoteFileName: String,
-    ): RomMAsset? {
-        return remoteAssets
-            .filter { it.romId == romId && it.fileName.equals(remoteFileName, ignoreCase = true) }
-            .maxByOrNull { it.updatedAt ?: "" }
-    }
+        emulator: String?,
+    ): String = if (emulator != null) "${rom.fsNameNoExt}.$emulator" else rom.fsNameNoExt
 
     private fun isSameContent(
         remoteAsset: RomMAsset,
@@ -362,75 +275,65 @@ class RomMSaveSyncManager(
         val remoteHash = remoteAsset.contentHash ?: return false
         return runCatching { localFile.calculateMd5() }
             .getOrNull()
-            ?.equals(remoteHash, ignoreCase = true) == true
+            .equals(remoteHash, ignoreCase = true)
     }
-
-    private fun isStateFile(fileName: String): Boolean {
-        return fileName.endsWith(".state") || STATE_SLOT_REGEX.containsMatchIn(fileName)
-    }
-
-    private fun parseTimestamp(timestamp: String?): Long? {
-        if (timestamp == null) return null
-        return try {
-            OffsetDateTime.parse(timestamp).toInstant().toEpochMilli()
-        } catch (e: DateTimeParseException) {
-            null
-        }
-    }
-
-    private data class LocalFileInfo(
-        val rom: RomMRom,
-        val remoteFileName: String,
-    )
 
     /** Matches local games to remote ROMs, first by filename and then by hashes. */
-    private inner class RomMatcher(remoteRoms: List<RomMRom>) {
+    private inner class RomMatcher(remoteRoms: List<RomMRom>, private val games: List<Game>) {
         private val romsById = remoteRoms.associateBy { it.id }
-        private val romsByFileName = remoteRoms.associateBy { it.fsName.lowercase(Locale.getDefault()) }
-        private val romsByFileNameNoExt =
-            remoteRoms.associateBy { it.fsNameNoExt.lowercase(Locale.getDefault()) }
-        private val romsByMd5 =
-            remoteRoms.filter { it.md5Hash != null }.associateBy { it.md5Hash!!.lowercase(Locale.getDefault()) }
-        private val romsBySha1 =
-            remoteRoms.filter { it.sha1Hash != null }.associateBy { it.sha1Hash!!.lowercase(Locale.getDefault()) }
-        private val romsByCrc32 =
-            remoteRoms.filter { it.crcHash != null }.associateBy { it.crcHash!!.lowercase(Locale.getDefault()) }
+        private val romsByFileName = remoteRoms.associateBy { it.fsName.lowercase(Locale.ROOT) }
+        private val romsByFileNameNoExt = remoteRoms.associateBy { it.fsNameNoExt.lowercase(Locale.ROOT) }
+        private val romsByHash =
+            remoteRoms
+                .flatMap { rom -> listOfNotNull(rom.sha1Hash, rom.md5Hash, rom.crcHash).map { it.lowercase() to rom } }
+                .toMap()
+
+        private val gamesByStateName = games.associateBy { localBaseName(it, isState = true) }
+        private val gamesBySaveName = games.associateBy { localBaseName(it, isState = false) }
+
+        private val romsByGameId = mutableMapOf<Int, RomMRom?>()
+
+        private val gamesByRomIdFromName by lazy {
+            games.mapNotNull { game -> matchByName(game)?.let { it.id to game } }.toMap()
+        }
+
+        // Hashing requires reading whole rom files, so it's done only if name matching is not enough.
+        private val gamesByRomIdFromHash by lazy {
+            games.mapNotNull { game -> findRomForGame(game)?.let { it.id to game } }.toMap()
+        }
 
         fun getRomById(id: Int): RomMRom? = romsById[id]
 
-        fun matchRom(
-            gameFileName: String,
-            game: Game?,
-        ): RomMRom? {
-            matchByName(gameFileName)?.let { return it }
+        fun findGameForLocalFile(
+            baseName: String,
+            isState: Boolean,
+        ): Game? = if (isState) gamesByStateName[baseName] else gamesBySaveName[baseName]
 
-            // Hash fallback requires reading the local rom file, so it's only used for unmatched games.
-            if (game != null) {
-                matchByHash(game)?.let { return it }
+        fun findGameForRom(romId: Int): Game? = gamesByRomIdFromName[romId] ?: gamesByRomIdFromHash[romId]
+
+        fun findRomForGame(game: Game): RomMRom? {
+            if (game.id !in romsByGameId) {
+                romsByGameId[game.id] = matchByName(game) ?: matchByHash(game)
             }
-
-            return null
+            return romsByGameId[game.id]
         }
 
-        private fun matchByName(gameFileName: String): RomMRom? {
-            val name = gameFileName.lowercase(Locale.getDefault())
-            val nameNoExt = gameFileName.substringBeforeLast(".", "").lowercase(Locale.getDefault())
-            return romsByFileNameNoExt[nameNoExt] ?: romsByFileName[name]
+        private fun matchByName(game: Game): RomMRom? {
+            val name = game.fileName.lowercase(Locale.ROOT)
+            return romsByFileName[name] ?: romsByFileNameNoExt[name.substringBeforeLast(".")]
         }
 
         private fun matchByHash(game: Game): RomMRom? {
-            val hashes = calculateGameHashes(game) ?: return null
-            return romsBySha1[hashes.third]
-                ?: romsByMd5[hashes.second]
-                ?: romsByCrc32[hashes.first]
+            if (romsByHash.isEmpty()) return null
+            val (crc32, md5, sha1) = calculateGameHashes(game) ?: return null
+            return romsByHash[sha1] ?: romsByHash[md5] ?: romsByHash[crc32]
         }
     }
 
     /** Computes crc32/md5/sha1 of a game file, or of its first entry for zip files. */
     private fun calculateGameHashes(game: Game): Triple<String, String, String>? {
         return runCatching {
-            val uri = Uri.parse(game.fileUri)
-            appContext.contentResolver.openInputStream(uri)?.use { inputStream ->
+            appContext.contentResolver.openInputStream(Uri.parse(game.fileUri))?.use { inputStream ->
                 if (game.fileName.endsWith(".zip", ignoreCase = true)) {
                     ZipInputStream(inputStream).use { zipStream ->
                         zipStream.nextEntry ?: throw RomMException("Empty zip file ${game.fileName}")
@@ -464,8 +367,56 @@ class RomMSaveSyncManager(
 
     companion object {
         const val PROVIDER_NAME = "RomM"
-        private const val SAVE_EXTENSION = "srm"
-        private const val STATE_METADATA_SUFFIX = ".metadata"
-        private val STATE_SLOT_REGEX = Regex("\\.slot\\d+$")
+
+        // Mirrors the naming scheme of SavesManager (<game>.srm) and StatesManager (<game.ext>.state/.slotN).
+        // State metadata (states version, disk index) is required to load a state, so it's synced as well.
+        private val SAVE_SUFFIX_REGEX = Regex("\\.srm$")
+        private val STATE_SUFFIX_REGEX = Regex("\\.(state|slot\\d+)(\\.metadata)?$")
+
+        // ISO 8601, as returned by RomM (e.g. 2024-05-01T12:34:56.123456+00:00).
+        private val TIMESTAMP_REGEX =
+            Regex("(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.\\d+)?(Z|[+-]\\d{2}:?\\d{2})?")
+
+        private fun localBaseName(
+            game: Game,
+            isState: Boolean,
+        ): String = if (isState) game.fileName else game.fileName.substringBeforeLast(".")
+
+        /** Splits a save/state file name into its base name and its Lemuroid suffix, or null if it doesn't match. */
+        private fun splitFileName(
+            fileName: String,
+            isState: Boolean,
+        ): Pair<String, String>? {
+            val regex = if (isState) STATE_SUFFIX_REGEX else SAVE_SUFFIX_REGEX
+            val match = regex.find(fileName) ?: return null
+            return fileName.substring(0, match.range.first) to match.value
+        }
+
+        /**
+         * java.time is not available on all the supported API levels, so timestamps are parsed manually.
+         * Fractional seconds are dropped: a freshly created asset is returned with sub-second precision,
+         * but it is listed with whole seconds afterwards, which would otherwise look like a remote change.
+         */
+        internal fun parseTimestamp(timestamp: String?): Long? {
+            val match = timestamp?.let { TIMESTAMP_REGEX.matchEntire(it) } ?: return null
+            val (dateTime, offset) = match.destructured
+
+            val format =
+                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+            val seconds = runCatching { format.parse(dateTime) }.getOrNull()?.time ?: return null
+
+            val offsetMillis =
+                if (offset.isEmpty() || offset == "Z") {
+                    0L
+                } else {
+                    val digits = offset.drop(1).replace(":", "")
+                    val minutes = digits.take(2).toLong() * 60 + digits.drop(2).toLong()
+                    (if (offset.startsWith("-")) -minutes else minutes) * 60_000
+                }
+
+            return seconds - offsetMillis
+        }
     }
 }

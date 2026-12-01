@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.settings.savesync
 
+import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -86,7 +87,8 @@ class ActivateRomMActivity : ComponentActivity() {
         scanButton.visibility = View.GONE
         connectButton.visibility = View.GONE
 
-        statusText.text = getString(R.string.romm_connected_summary, romMConfig.getServerUrl())
+        statusText.text =
+            getString(com.swordfish.lemuroid.lib.R.string.romm_connected_summary, romMConfig.getServerUrl())
         disconnectButton.visibility = View.VISIBLE
         disconnectButton.setOnClickListener { handleDisconnect() }
     }
@@ -95,7 +97,8 @@ class ActivateRomMActivity : ComponentActivity() {
         isPairingMode = enabled
         apiTokenInput.visibility = if (enabled) View.GONE else View.VISIBLE
         pairCodeInput.visibility = if (enabled) View.VISIBLE else View.GONE
-        scanButton.visibility = if (enabled) View.VISIBLE else View.GONE
+        val canScan = enabled && packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+        scanButton.visibility = if (canScan) View.VISIBLE else View.GONE
         connectButton.text = getString(if (enabled) R.string.romm_pair else R.string.romm_connect)
         pairModeButton.text =
             getString(if (enabled) R.string.romm_pair_with_token else R.string.romm_pair_with_code)

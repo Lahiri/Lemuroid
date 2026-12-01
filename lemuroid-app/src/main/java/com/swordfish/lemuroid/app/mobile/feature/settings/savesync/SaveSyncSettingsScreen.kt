@@ -4,10 +4,14 @@ import android.content.Intent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidCardSettingsGroup
@@ -26,7 +30,17 @@ fun SaveSyncSettingsScreen(
     viewModel: SaveSyncSettingsViewModel,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
+    // The provider configuration happens in a separate activity, so the state is refreshed when coming back.
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) viewModel.refresh()
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val saveSyncState =
         viewModel.uiState
             .collectAsState()
@@ -50,7 +64,7 @@ fun SaveSyncSettingsScreen(
                     items = saveSyncState.providers.map { it.displayName },
                     title = { Text(text = stringResource(id = R.string.settings_save_sync_provider)) },
                     enabled = !isSyncInProgress,
-                    onItemSelected = { _, _ -> viewModel.onProviderChanged() },
+                    onItemSelected = { index, _ -> viewModel.onProviderSelected(saveSyncState.providers[index].id) },
                 )
             }
             LemuroidSettingsMenuLink(

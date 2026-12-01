@@ -4,6 +4,8 @@ import com.swordfish.lemuroid.common.kotlin.writeBytesAtomic
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -51,10 +53,12 @@ class RomMClient(serverUrl: String, apiToken: String) {
 
     /** Exchanges a single-use pairing code created from the RomM web UI for a Client API Token. */
     suspend fun exchangePairCode(pairCode: String): String {
-        // The server ignores dashes and letter case, and the code is only digits, so the
-        // interpolated json body is safe.
+        // The server ignores dashes and letter case.
         val normalizedCode = pairCode.replace("-", "").trim().uppercase()
-        val payload = """{"code":"$normalizedCode"}""".toRequestBody("application/json".toMediaType())
+        val payload =
+            JsonObject(mapOf("code" to JsonPrimitive(normalizedCode)))
+                .toString()
+                .toRequestBody("application/json".toMediaType())
         val response = execute { api.exchangePairCode(payload) }
         val body = response.body()?.string().orEmpty()
         val rawToken =
@@ -86,77 +90,44 @@ class RomMClient(serverUrl: String, apiToken: String) {
     suspend fun getAllStates(): List<RomMAsset> =
         decode(execute { api.getStates() }, listSerializer(RomMAsset.serializer()), "states")
 
+    /** Creates a new save, or updates existingAssetId. Returns the uploaded asset if the response can be decoded. */
     suspend fun uploadSave(
         localFile: File,
         remoteFileName: String,
-        emulator: String?,
         romId: Int,
-    ): RomMAsset =
-        decodeAsset(
-            execute { api.createSave(createFilePart(localFile, remoteFileName, SAVE_FILE_FIELD), romId, true) },
-            remoteFileName,
-            isState = false,
-        )
+        existingAssetId: Int?,
+    ): RomMAsset? {
+        val filePart = createFilePart(localFile, remoteFileName, SAVE_FILE_FIELD)
+        val response =
+            execute {
+                if (existingAssetId != null) {
+                    api.updateSave(existingAssetId, filePart)
+                } else {
+                    api.createSave(filePart, romId, true)
+                }
+            }
+        return decodeUploadedAsset(response)
+    }
 
+    /** Creates a new state, or updates existingAssetId. Returns the uploaded asset if the response can be decoded. */
     suspend fun uploadState(
         localFile: File,
         remoteFileName: String,
-        emulator: String?,
         romId: Int,
-    ): RomMAsset =
-        decodeAsset(
+        emulator: String,
+        existingAssetId: Int?,
+    ): RomMAsset? {
+        val filePart = createFilePart(localFile, remoteFileName, STATE_FILE_FIELD)
+        val response =
             execute {
-                api.createState(
-                    createFilePart(localFile, remoteFileName, STATE_FILE_FIELD),
-                    createEmulatorPart(emulator),
-                    romId,
-                    true,
-                )
-            },
-            remoteFileName,
-            isState = true,
-        )
-
-    suspend fun updateSave(
-        assetId: Int,
-        localFile: File,
-        remoteFileName: String,
-        emulator: String?,
-        romId: Int,
-    ): RomMAsset =
-        decodeAsset(
-            execute {
-                api.updateSave(
-                    assetId,
-                    createFilePart(localFile, remoteFileName, SAVE_FILE_FIELD),
-                    romId,
-                    true,
-                )
-            },
-            remoteFileName,
-            isState = false,
-        )
-
-    suspend fun updateState(
-        assetId: Int,
-        localFile: File,
-        remoteFileName: String,
-        emulator: String?,
-        romId: Int,
-    ): RomMAsset =
-        decodeAsset(
-            execute {
-                api.updateState(
-                    assetId,
-                    createFilePart(localFile, remoteFileName, STATE_FILE_FIELD),
-                    createEmulatorPart(emulator),
-                    romId,
-                    true,
-                )
-            },
-            remoteFileName,
-            isState = true,
-        )
+                if (existingAssetId != null) {
+                    api.updateState(existingAssetId, filePart)
+                } else {
+                    api.createState(filePart, emulator, romId, true)
+                }
+            }
+        return decodeUploadedAsset(response)
+    }
 
     /** Downloads the content of a save or state into localFile. */
     suspend fun downloadAsset(
@@ -189,32 +160,17 @@ class RomMClient(serverUrl: String, apiToken: String) {
         return MultipartBody.Part.createFormData(fieldName, remoteFileName, requestBody)
     }
 
-    private fun createEmulatorPart(emulator: String?): RequestBody {
-        return requireNotNull(emulator) { "States must always specify the emulator" }
-            .toRequestBody("text/plain".toMediaType())
-    }
-
-    /** Some RomM versions return a list when multiple parts are uploaded; we always upload a single file. */
-    private suspend fun decodeAsset(
-        response: Response<ResponseBody>,
-        remoteFileName: String,
-        isState: Boolean,
-    ): RomMAsset {
-        val body = response.body()?.string()
-        return try {
-            json.decodeFromString(RomMAsset.serializer(), body ?: "")
-        } catch (e: Exception) {
-            // Fallback: refetch the whole list and find the asset we just uploaded by name.
-            val assets =
-                try {
-                    if (isState) getAllStates() else getAllSaves()
-                } catch (ignored: Exception) {
-                    throw RomMException("Failed to decode upload response: ${e.message}")
-                }
-            assets.filter { it.fileName == remoteFileName }
-                .maxByOrNull { it.updatedAt ?: "" }
-                ?: throw RomMException("Failed to decode upload response: ${e.message}")
-        }
+    /**
+     * Some RomM versions return a list when multiple parts are uploaded; we always upload a single file.
+     * The upload already succeeded at this point, so a decoding failure is not an error: the next sync
+     * will simply realign the local timestamp.
+     */
+    private fun decodeUploadedAsset(response: Response<ResponseBody>): RomMAsset? {
+        val body = response.body()?.string().orEmpty()
+        return runCatching { json.decodeFromString(RomMAsset.serializer(), body) }
+            .recoverCatching { json.decodeFromString(listSerializer(RomMAsset.serializer()), body).single() }
+            .onFailure { Timber.w(it, "RomM: unable to decode upload response") }
+            .getOrNull()
     }
 
     private fun <T> decode(

@@ -103,7 +103,6 @@
     <string name="romm_connecting">Connecting…</string>
     <string name="romm_connection_success">Connected to RomM</string>
     <string name="romm_connection_failed">Connection failed: %s</string>
-    <string name="romm_connected_summary">Connected to %s</string>
     <string name="romm_disconnected">Disconnected from RomM</string>
     <string name="romm_missing_config">Please provide both the server URL and the API token</string>
     <string name="romm_pair_with_code">Pair with a code instead</string>

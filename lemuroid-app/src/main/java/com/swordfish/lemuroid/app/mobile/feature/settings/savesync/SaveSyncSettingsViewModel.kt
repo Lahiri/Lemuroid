@@ -5,7 +5,6 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import com.fredporciuncula.flow.preferences.FlowSharedPreferences
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.library.PendingOperationsMonitor
 import com.swordfish.lemuroid.lib.library.CoreID
@@ -44,14 +43,9 @@ class SaveSyncSettingsViewModel(
         val selectedProviderId: String = "",
     )
 
-    private val flowSharedPreferences =
-        FlowSharedPreferences(SharedPreferencesHelper.getSharedPreferences(application))
+    private val sharedPreferences = SharedPreferencesHelper.getSharedPreferences(application)
 
-    private val selectedProviderIdPreference =
-        flowSharedPreferences.getString(
-            application.getString(R.string.pref_key_save_sync_provider),
-            getDefaultProviderId(),
-        )
+    private val providerPreferenceKey = application.getString(R.string.pref_key_save_sync_provider)
 
     private val _uiState = MutableStateFlow(State())
 
@@ -61,22 +55,21 @@ class SaveSyncSettingsViewModel(
         refresh()
     }
 
-    /** Called whenever the user changes the cloud provider in the settings screen. */
-    fun onProviderChanged() {
+    fun onProviderSelected(providerId: String) {
+        // Persisted here as well, so that the state is rebuilt with the new provider right away.
+        sharedPreferences.edit().putString(providerPreferenceKey, providerId).apply()
         refresh()
     }
 
-    private fun refresh() {
+    /** Rebuilds the state, e.g. when coming back from the provider configuration screen. */
+    fun refresh() {
         _uiState.value = buildState()
-    }
-
-    private fun getDefaultProviderId(): String {
-        return saveSyncManager.getAvailableProviders().firstOrNull()?.id ?: ""
     }
 
     private fun buildState(): State {
         val providers = saveSyncManager.getAvailableProviders()
-        val selectedProviderId = resolveProviderId(selectedProviderIdPreference.get(), providers)
+        val selectedProviderId =
+            resolveProviderId(sharedPreferences.getString(providerPreferenceKey, null), providers)
         return State(
             isConfigured = saveSyncManager.isConfigured(),
             configInfo = saveSyncManager.getConfigInfo(),

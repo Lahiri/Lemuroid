@@ -53,28 +53,25 @@ interface RomMApi {
     @POST("api/states")
     suspend fun createState(
         @Part file: MultipartBody.Part,
-        @Part("emulator") emulator: RequestBody,
+        @Query("emulator") emulator: String,
         @Query("rom_id") romId: Int,
         @Query("overwrite") overwrite: Boolean,
     ): Response<ResponseBody>
 
+    /** Replaces the content of an existing save; rom and emulator are kept from the original upload. */
     @Multipart
     @PUT("api/saves/{id}")
     suspend fun updateSave(
         @Path("id") id: Int,
         @Part file: MultipartBody.Part,
-        @Query("rom_id") romId: Int,
-        @Query("overwrite") overwrite: Boolean,
     ): Response<ResponseBody>
 
+    /** Replaces the content of an existing state; rom and emulator are kept from the original upload. */
     @Multipart
     @PUT("api/states/{id}")
     suspend fun updateState(
         @Path("id") id: Int,
         @Part file: MultipartBody.Part,
-        @Part("emulator") emulator: RequestBody,
-        @Query("rom_id") romId: Int,
-        @Query("overwrite") overwrite: Boolean,
     ): Response<ResponseBody>
 
     @GET("api/saves/{id}/content")

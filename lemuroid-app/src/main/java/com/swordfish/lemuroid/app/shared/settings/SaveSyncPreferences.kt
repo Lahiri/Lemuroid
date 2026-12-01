@@ -65,9 +65,11 @@ class SaveSyncPreferences(private val saveSyncManager: SaveSyncManager) {
             isEnabled = !syncInProgress
             isVisible = providers.size > 1
             isIconSpaceReserved = false
-            setOnPreferenceChangeListener { _, _ ->
+            setOnPreferenceChangeListener { preference, newValue ->
+                // The listener runs before the value is persisted, so it's stored here to refresh the screen.
+                (preference as ListPreference).value = newValue as String
                 updatePreferences(preferenceScreen, syncInProgress)
-                true
+                false
             }
         }
 
