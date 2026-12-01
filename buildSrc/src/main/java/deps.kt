@@ -83,6 +83,7 @@ object deps {
                 const val ktx = "androidx.fragment:fragment-ktx:${versions.fragment}"
             }
             const val documentfile = "androidx.documentfile:documentfile:1.0.1"
+            const val securityCrypto = "androidx.security:security-crypto:1.1.0-alpha06"
             object activity {
                 const val activity = "androidx.activity:activity:${versions.activity}"
                 const val activityKtx = "androidx.activity:activity-ktx:${versions.activity}"
