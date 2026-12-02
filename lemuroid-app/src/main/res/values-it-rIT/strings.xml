@@ -207,4 +207,24 @@
     <string name="romm_pair_invalid_code">Il codice di associazione non è valido o è scaduto. I codici sono validi per 5 minuti e possono essere usati una sola volta.</string>
     <string name="romm_scan">Scansiona codice QR</string>
     <string name="romm_scan_invalid">Questo codice QR non contiene un codice di associazione RomM valido</string>
+    <string name="settings_romm_library_sync_enable">Sincronizza libreria</string>
+    <string name="settings_romm_library_sync_enable_description">Mostra nella libreria i giochi ospitati sul server RomM e scaricali su richiesta</string>
+    <string name="settings_romm_library_sync_systems">Sincronizza piattaforme</string>
+    <string name="settings_romm_library_sync_systems_description">Seleziona quali piattaforme sincronizzare. Se vuoto, vengono sincronizzate tutte le piattaforme supportate.</string>
+    <string name="settings_romm_library_sync_refresh">Sincronizzazione manuale della libreria</string>
+    <string name="settings_romm_library_sync_refresh_description">Esegui ora una sincronizzazione manuale della libreria.\n%1$s</string>
+    <string name="romm_library_sync_notification_title">Sincronizzazione della libreria RomM</string>
+    <string name="romm_library_sync_notification_message">La libreria RomM è in fase di aggiornamento</string>
+    <string name="romm_library_sync_last_completed">Ultima sincronizzazione: %1$s</string>
+    <string name="romm_library_sync_last_failed">Ultima sincronizzazione non riuscita: %1$s</string>
+    <string name="romm_library_sync_never_synced">Ultima sincronizzazione: -</string>
+    <string name="romm_insufficient_scopes">Il token API non ha le autorizzazioni necessarie. Ricollega il server con un token che includa lo scope roms.read.</string>
+    <string name="romm_download_confirm">Scaricare %1$s dal server RomM?</string>
+    <string name="romm_download_progress">Scaricamento…</string>
+    <string name="romm_download_indexing">Aggiornamento della libreria…</string>
+    <string name="romm_download_failed">Scaricamento non riuscito: %1$s</string>
+    <string name="romm_download_no_folder">Seleziona una cartella libreria ROM nelle impostazioni prima di scaricare</string>
+    <string name="romm_download_write_permission">Per scaricare in questa cartella è richiesta l\'autorizzazione di archiviazione</string>
+    <string name="romm_download_folder_read_only">Seleziona di nuovo la cartella libreria ROM per consentire gli scaricamenti</string>
+    <string name="romm_download_complete">Scaricamento completato</string>
 </resources>
