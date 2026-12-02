@@ -188,4 +188,23 @@
     <string name="tilt_configuration_buttons_l_r">L - R</string>
     <string name="tilt_configuration_buttons_l1_r1">L1 - R1</string>
     <string name="tilt_configuration_buttons_l2_r2">L2 - R2</string>
+    <string name="romm_configure_title">Connetti a RomM</string>
+    <string name="romm_configure_help">Inserisci l\'indirizzo del tuo server RomM e un Client API Token con gli scope me.read, roms.read, assets.read e assets.write.</string>
+    <string name="romm_server_url_hint">URL del server (es. https://romm.example.com)</string>
+    <string name="romm_api_token_hint">Client API Token</string>
+    <string name="romm_connect">Connetti</string>
+    <string name="romm_disconnect">Disconnetti</string>
+    <string name="romm_connecting">Connessione…</string>
+    <string name="romm_connection_success">Connesso a RomM</string>
+    <string name="romm_connection_failed">Connessione non riuscita: %s</string>
+    <string name="romm_disconnected">Disconnesso da RomM</string>
+    <string name="romm_missing_config">Inserisci sia l\'URL del server sia il token API</string>
+    <string name="romm_pair_with_code">Abbina invece con un codice</string>
+    <string name="romm_pair_with_token">Usa invece un token API</string>
+    <string name="romm_pair_code_hint">Codice di associazione</string>
+    <string name="romm_pair">Abbina</string>
+    <string name="romm_pair_help">In RomM, crea un Client API Token con gli scope me.read, roms.read, assets.read e assets.write, premi Abbina e inserisci qui il codice.</string>
+    <string name="romm_pair_invalid_code">Il codice di associazione non è valido o è scaduto. I codici sono validi per 5 minuti e possono essere usati una sola volta.</string>
+    <string name="romm_scan">Scansiona codice QR</string>
+    <string name="romm_scan_invalid">Questo codice QR non contiene un codice di associazione RomM valido</string>
 </resources>
