@@ -33,17 +33,16 @@ class RomMLibrarySyncWatcher @Inject constructor(
     fun register() {
         val preferences = SharedPreferencesHelper.getSharedPreferences(appContext)
 
-        // Self-healing: covers states left behind before the watcher was introduced, or while
-        // the app was not running.
-        if (!isLibrarySyncActive(preferences)) {
-            removeRemoteGames()
-        }
-
         preferences.registerOnSharedPreferenceChangeListener(this)
+        // Check off the main thread: configured users may need to open the Android keystore.
+        removeRemoteGames()
     }
 
     fun removeRemoteGames() {
-        coroutineScope.launch { romMLibrarySyncer.removeRemoteGames() }
+        coroutineScope.launch {
+            val preferences = SharedPreferencesHelper.getSharedPreferences(appContext)
+            romMLibrarySyncer.removeRemoteGames { !isLibrarySyncActive(preferences) }
+        }
     }
 
     override fun onSharedPreferenceChanged(

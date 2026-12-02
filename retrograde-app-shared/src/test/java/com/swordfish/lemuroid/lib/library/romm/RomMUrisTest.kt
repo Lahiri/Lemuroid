@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.lib.library.romm
 
+import com.swordfish.lemuroid.lib.library.db.entity.RomMRomEntity
 import com.swordfish.lemuroid.lib.savesync.romm.RomMRom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -32,7 +33,7 @@ class RomMUrisTest {
     @Test
     fun prefersCoversServedByRomM() {
         assertEquals(
-            "https://romm.example.com/assets/romm/resources/roms/1/1/cover/small.png",
+            "https://romm.example.com/assets/romm/resources/roms/1/1/cover/small.png?ts=2026",
             rom(pathCoverSmall = "/assets/romm/resources/roms/1/1/cover/small.png?ts=2026")
                 .smallCoverUrl("https://romm.example.com/"),
         )
@@ -54,6 +55,24 @@ class RomMUrisTest {
 }
 
 class RomMMetadataTest {
+    @Test
+    fun localArchiveMatchesItsDocumentNameAndInnerRomName() {
+        assertEquals(
+            setOf("inner.gba", "inner", "archive.zip", "archive"),
+            localFileNames("Inner.gba", "Archive.zip"),
+        )
+        assertEquals(setOf("game.gba", "game"), localFileNames("Game.gba", null))
+    }
+
+    @Test
+    fun refusesMatchesAcrossDifferentSystems() {
+        val gba = RomMRomEntity(1, "gba", "Tetris.zip", "Tetris")
+        val gb = RomMRomEntity(2, "gb", "Tetris.zip", "Tetris")
+        assertNull(emptyList<RomMRomEntity>().singleSystemMatch())
+        assertEquals(gba, listOf(gba, gba.copy(romId = 3)).singleSystemMatch())
+        assertNull(listOf(gba, gb).singleSystemMatch())
+    }
+
     @Test
     fun builtInJunkEntriesAreNotRealMatches() {
         // Junk entries repeat the file name and generate a thumbnail url.

@@ -17,32 +17,30 @@ interface RomMRomDao {
     @Query("SELECT * FROM romm_roms")
     suspend fun selectAll(): List<RomMRomEntity>
 
-    // The optional system filter prevents file names shared across platforms from picking up the
-    // metadata of another platform.
     @Query(
         "SELECT * FROM romm_roms WHERE fsName = :fsName COLLATE NOCASE " +
-            "AND (:systemId IS NULL OR systemId = :systemId) LIMIT 1",
+            "AND (:systemId IS NULL OR systemId = :systemId)",
     )
     suspend fun findByFsName(
         fsName: String,
         systemId: String? = null,
-    ): RomMRomEntity?
+    ): List<RomMRomEntity>
 
     @Query(
         "SELECT * FROM romm_roms WHERE fsNameNoExt = :fsNameNoExt COLLATE NOCASE " +
-            "AND (:systemId IS NULL OR systemId = :systemId) LIMIT 1",
+            "AND (:systemId IS NULL OR systemId = :systemId)",
     )
     suspend fun findByFsNameNoExt(
         fsNameNoExt: String,
         systemId: String? = null,
-    ): RomMRomEntity?
+    ): List<RomMRomEntity>
 
     @Query(
         "SELECT * FROM romm_roms WHERE crcHash = :crcHash COLLATE NOCASE " +
-            "AND (:systemId IS NULL OR systemId = :systemId) LIMIT 1",
+            "AND (:systemId IS NULL OR systemId = :systemId)",
     )
     suspend fun findByCrcHash(
         crcHash: String,
         systemId: String? = null,
-    ): RomMRomEntity?
+    ): List<RomMRomEntity>
 }

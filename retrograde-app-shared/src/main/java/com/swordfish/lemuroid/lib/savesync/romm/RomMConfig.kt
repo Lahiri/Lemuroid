@@ -143,11 +143,9 @@ class RomMConfig(private val appContext: Context) {
             plainPreferences.edit().remove(tokenKey).apply()
         }
 
-        val url =
-            plainPreferences.getString(appContext.getString(R.string.pref_key_romm_server_url), null)
-                ?: secure.getString(appContext.getString(R.string.pref_key_romm_server_url), null)
-        if (url != null) {
-            plainPreferences.edit().putString(appContext.getString(R.string.pref_key_romm_server_url), url).apply()
+        val urlKey = appContext.getString(R.string.pref_key_romm_server_url)
+        if (!plainPreferences.contains(urlKey)) {
+            secure.getString(urlKey, null)?.let { plainPreferences.edit().putString(urlKey, it).apply() }
         }
 
         // Timestamps and errors are not secrets: they are moved to the plain file, which can be
@@ -158,17 +156,19 @@ class RomMConfig(private val appContext: Context) {
             R.string.pref_key_romm_last_library_sync_error,
         ).forEach { resId ->
             val key = appContext.getString(resId)
-            val value = plainPreferences.all[key] ?: secure.all[key]
-            if (value != null) {
-                when (value) {
-                    is String -> plainPreferences.edit().putString(key, value).apply()
-                    is Long -> plainPreferences.edit().putLong(key, value).apply()
+            if (secure.contains(key)) {
+                val value = secure.all[key]
+                if (!plainPreferences.contains(key)) {
+                    when (value) {
+                        is String -> plainPreferences.edit().putString(key, value).apply()
+                        is Long -> plainPreferences.edit().putLong(key, value).apply()
+                    }
                 }
                 secure.edit().remove(key).apply()
             }
         }
 
-        secure.edit().remove(appContext.getString(R.string.pref_key_romm_server_url)).apply()
+        if (secure.contains(urlKey)) secure.edit().remove(urlKey).apply()
     }
 
     private fun secureFileExists(): Boolean =

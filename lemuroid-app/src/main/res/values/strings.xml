@@ -131,6 +131,8 @@
     <string name="romm_download_indexing">Updating the library…</string>
     <string name="romm_download_failed">Download failed: %1$s</string>
     <string name="romm_download_no_folder">Select a ROM library folder in the settings before downloading</string>
+    <string name="romm_download_write_permission">Storage permission is required to download to this folder</string>
+    <string name="romm_download_folder_read_only">Select the ROM library folder again to allow downloads</string>
     <string name="romm_download_complete">Download complete</string>
 
     <string name="game_context_menu_add_to_favorites">Add to favorites</string>

@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.lib.library.romm
 
+import android.content.Context
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.RomMRomEntity
 import com.swordfish.lemuroid.lib.library.metadata.GameMetadata
@@ -15,6 +16,7 @@ import timber.log.Timber
  * users without the integration is a cheap preferences read.
  */
 class RomMMetadataProvider(
+    private val appContext: Context,
     private val romMConfig: RomMConfig,
     private val retrogradeDatabase: RetrogradeDatabase,
     private val delegate: GameMetadataProvider,
@@ -28,7 +30,7 @@ class RomMMetadataProvider(
             return local
         }
 
-        val romm = findRomMMetadata(storageFile) ?: return local
+        val romm = findRomMMetadata(storageFile, local?.system ?: storageFile.systemID?.dbname) ?: return local
 
         return GameMetadata(
             name = romm.name ?: local?.name,
@@ -39,18 +41,28 @@ class RomMMetadataProvider(
         )
     }
 
-    private suspend fun findRomMMetadata(storageFile: StorageFile): RomMRomEntity? {
-        // The system filter prevents file names shared across platforms from picking up the
-        // metadata of another platform.
-        val systemId = storageFile.systemID?.dbname
+    private suspend fun findRomMMetadata(
+        storageFile: StorageFile,
+        systemId: String?,
+    ): RomMRomEntity? {
         val dao = retrogradeDatabase.romMRomDao()
         val entity =
-            dao.findByFsName(storageFile.name, systemId)
-                ?: dao.findByFsNameNoExt(storageFile.extensionlessName, systemId)
-                ?: storageFile.crc?.let { crc -> dao.findByCrcHash(crc, systemId) }
+            dao.findByFsName(storageFile.name, systemId).singleSystemMatch()
+                ?: dao.findByFsNameNoExt(storageFile.extensionlessName, systemId).singleSystemMatch()
+                ?: localDocumentName(appContext, storageFile.uri)?.takeIf { it != storageFile.name }?.let { name ->
+                    dao.findByFsName(name, systemId).singleSystemMatch()
+                        ?: dao.findByFsNameNoExt(fileNameWithoutExtension(name), systemId).singleSystemMatch()
+                }
+                ?: storageFile.crc?.let { crc -> dao.findByCrcHash(crc, systemId).singleSystemMatch() }
         if (entity == null) {
             Timber.d("RomM: no mirror match for ${storageFile.name}")
         }
+
         return entity
     }
+}
+
+internal fun List<RomMRomEntity>.singleSystemMatch(): RomMRomEntity? {
+    val first = firstOrNull() ?: return null
+    return first.takeIf { all { match -> match.systemId == first.systemId } }
 }

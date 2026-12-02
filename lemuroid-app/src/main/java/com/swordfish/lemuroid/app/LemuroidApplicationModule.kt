@@ -170,11 +170,13 @@ abstract class LemuroidApplicationModule {
         @PerApp
         @JvmStatic
         fun gameMetadataProvider(
+            context: Context,
             libretroDBManager: LibretroDBManager,
             retrogradeDatabase: RetrogradeDatabase,
             romMConfig: RomMConfig,
         ): GameMetadataProvider =
             RomMMetadataProvider(
+                context,
                 romMConfig,
                 retrogradeDatabase,
                 LibretroDBMetadataProvider(libretroDBManager),
@@ -371,9 +373,10 @@ abstract class LemuroidApplicationModule {
         @PerApp
         @JvmStatic
         fun romMLibrarySyncer(
+            context: Context,
             retrogradeDatabase: RetrogradeDatabase,
             romMConfig: RomMConfig,
-        ) = RomMLibrarySyncer(romMConfig, retrogradeDatabase)
+        ) = RomMLibrarySyncer(context, romMConfig, retrogradeDatabase)
 
         @Provides
         @PerApp

@@ -9,7 +9,7 @@ import com.swordfish.lemuroid.lib.savesync.romm.RomMRom
  * variant is enough for Lemuroid's square grid.
  */
 fun RomMRom.smallCoverUrl(serverUrl: String): String? {
-    val path = (pathCoverSmall ?: pathCoverS)?.substringBefore('?')
+    val path = pathCoverSmall ?: pathCoverS
     if (path != null) {
         return serverUrl.trimEnd('/') + "/" + path.trimStart('/')
     }

@@ -1,8 +1,11 @@
 package com.swordfish.lemuroid.app.shared.game
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -11,8 +14,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
@@ -20,7 +25,6 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.tv.shared.TVHelper
 import com.swordfish.lemuroid.common.displayToast
-import com.swordfish.lemuroid.lib.R as libR
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -30,6 +34,7 @@ import com.swordfish.lemuroid.lib.savesync.romm.RomMClient
 import com.swordfish.lemuroid.lib.savesync.romm.RomMConfig
 import com.swordfish.lemuroid.lib.savesync.romm.RomMException
 import dagger.android.AndroidInjection
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.filterNotNull
@@ -40,8 +45,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.io.File
 import java.io.InputStream
+import java.util.UUID
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
+import com.swordfish.lemuroid.lib.R as libR
 
 /**
  * Downloads a remote RomM game into the local library folder and launches it once the library has
@@ -61,6 +68,16 @@ class RomMRomDownloadActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var progressBar: ProgressBar
 
+    private val requestWritePermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                startDownload()
+            } else {
+                displayToast(getString(R.string.romm_download_write_permission))
+                finish()
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         AndroidInjection.inject(this)
         super.onCreate(savedInstanceState)
@@ -78,10 +95,25 @@ class RomMRomDownloadActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(game.displayName())
             .setMessage(getString(R.string.romm_download_confirm, game.displayName()))
-            .setPositiveButton(R.string.ok) { _, _ -> startDownload() }
+            .setPositiveButton(R.string.ok) { _, _ -> prepareDownload() }
             .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
+    }
+
+    private fun prepareDownload() {
+        val preferences = SharedPreferencesHelper.getLegacySharedPreferences(this)
+        val usesLegacyFolder =
+            preferences.getString(getString(libR.string.pref_key_extenral_folder), null) == null &&
+                preferences.getString(getString(libR.string.pref_key_legacy_external_folder), null) != null
+        val hasWritePermission =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+        if (usesLegacyFolder && Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q && !hasWritePermission) {
+            requestWritePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            startDownload()
+        }
     }
 
     private fun startDownload() {
@@ -91,6 +123,8 @@ class RomMRomDownloadActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 performDownload()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "RomM rom download failed")
                 displayToast(getString(R.string.romm_download_failed, e.message ?: e.javaClass.simpleName))
@@ -122,6 +156,9 @@ class RomMRomDownloadActivity : AppCompatActivity() {
                                 val entry = zip.nextEntry ?: break
                                 val entryName = entry.name.substringAfterLast('/')
                                 if (!entry.isDirectory && entryName.isNotEmpty()) {
+                                    if (pending.any { it.fileName == entryName }) {
+                                        throw RomMException("Duplicate file in download: $entryName")
+                                    }
                                     pending.add(writeTempFile(directory, entryName, zip, entry.size))
                                 }
                             }
@@ -134,7 +171,7 @@ class RomMRomDownloadActivity : AppCompatActivity() {
 
                 finalizeFiles(directory, pending)
             } catch (e: Throwable) {
-                withContext(NonCancellable) { pending.forEach { it.temp.delete() } }
+                withContext(NonCancellable) { pending.filterNot { it.finalized }.forEach { it.temp.delete() } }
                 throw e
             }
         }
@@ -195,7 +232,9 @@ class RomMRomDownloadActivity : AppCompatActivity() {
     private class PendingFile(
         val temp: DocumentFile,
         val fileName: String,
-    )
+    ) {
+        var finalized = false
+    }
 
     private suspend fun writeTempFile(
         directory: DocumentFile,
@@ -204,8 +243,7 @@ class RomMRomDownloadActivity : AppCompatActivity() {
         size: Long,
     ): PendingFile =
         withContext(Dispatchers.IO) {
-            val tempName = "$fileName.rommtmp"
-            directory.findFile(tempName)?.delete()
+            val tempName = ".${UUID.randomUUID()}.rommtmp"
             val temp =
                 directory.createFile(MIME, tempName)
                     ?: throw RomMException("Cannot create file $fileName")
@@ -241,13 +279,39 @@ class RomMRomDownloadActivity : AppCompatActivity() {
         directory: DocumentFile,
         files: List<PendingFile>,
     ): Unit =
-        withContext(Dispatchers.IO) {
-            files.forEach { pending ->
-                // A local file with the same name is overwritten with the RomM version.
-                directory.findFile(pending.fileName)?.delete()
-                if (!pending.temp.renameTo(pending.fileName)) {
-                    throw RomMException("Cannot finalize file ${pending.fileName}")
+        withContext(Dispatchers.IO + NonCancellable) {
+            val backups = mutableListOf<Pair<DocumentFile, String>>()
+            val committed = mutableListOf<PendingFile>()
+            try {
+                files.forEach { pending ->
+                    val existing = directory.findFile(pending.fileName)
+                    if (existing != null) {
+                        val backupName = ".${UUID.randomUUID()}.rommbak"
+                        if (!existing.isFile || !existing.renameTo(backupName)) {
+                            throw RomMException("Cannot preserve existing file ${pending.fileName}")
+                        }
+                        backups.add(existing to pending.fileName)
+                    }
+                    if (!pending.temp.renameTo(pending.fileName)) {
+                        throw RomMException("Cannot finalize file ${pending.fileName}")
+                    }
+                    pending.finalized = true
+                    committed.add(pending)
                 }
+            } catch (e: Exception) {
+                var rollbackFailed = false
+                committed.asReversed().forEach { if (!it.temp.delete()) rollbackFailed = true }
+                backups.asReversed().forEach { (backup, name) ->
+                    if (!backup.renameTo(name)) rollbackFailed = true
+                }
+                if (rollbackFailed) {
+                    Timber.e(e, "RomM: download rollback failed")
+                    throw RomMException("Download failed; some files could not be restored. Check for .rommbak files.")
+                }
+                throw e
+            }
+            backups.forEach { (backup, _) ->
+                if (!backup.delete()) Timber.w("RomM: could not remove download backup %s", backup.uri)
             }
         }
 
@@ -259,7 +323,7 @@ class RomMRomDownloadActivity : AppCompatActivity() {
         // Multi-part roms are scanned with the cue/m3u sheet as their primary file.
         val primary = romFiles.firstOrNull { it.endsWith(".cue", true) || it.endsWith(".m3u", true) }
         val fileName = if (romFiles.size > 1) primary ?: romFiles.first() else primaryFileName
-        return directory.findFile(fileName)?.uri.toString()
+        return directory.findFile(fileName)?.uri?.toString()
     }
 
     /**
@@ -276,16 +340,11 @@ class RomMRomDownloadActivity : AppCompatActivity() {
                         DocumentFile.fromTreeUri(this@RomMRomDownloadActivity, Uri.parse(folder))
                             ?: return@withContext null
 
-                    // Older versions persisted only read access on the library folder. Downloads
-                    // need write access too: try to upgrade the persisted permission, the user
-                    // re-selects the folder in the settings if the system denies it.
-                    if (contentResolver.persistedUriPermissions.none { it.uri.toString() == folder && it.isWritePermission }) {
-                        runCatching {
-                            contentResolver.takePersistableUriPermission(
-                                Uri.parse(folder),
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                            )
+                    if (contentResolver.persistedUriPermissions.none {
+                            it.uri.toString() == folder && it.isWritePermission
                         }
+                    ) {
+                        throw RomMException(getString(R.string.romm_download_folder_read_only))
                     }
                     root
                 } ?: preferences.getString(getString(libR.string.pref_key_legacy_external_folder), null)?.let { path ->

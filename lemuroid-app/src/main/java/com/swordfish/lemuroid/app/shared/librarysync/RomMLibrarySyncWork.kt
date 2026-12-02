@@ -22,6 +22,7 @@ import com.swordfish.lemuroid.lib.savesync.romm.RomMSaveSyncManager
 import dagger.Binds
 import dagger.android.AndroidInjector
 import dagger.multibindings.IntoMap
+import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -46,17 +47,16 @@ class RomMLibrarySyncWork(context: Context, workerParams: WorkerParameters) :
     override suspend fun doWork(): Result {
         AndroidWorkerInjection.inject(this)
 
-        if (!saveSyncManager.isConfigured() ||
-            saveSyncManager.getProvider() != RomMSaveSyncManager.PROVIDER_NAME ||
-            !settingsManager.rommLibrarySyncEnabled()
-        ) {
+        if (!isActive()) {
             return Result.success()
         }
 
         displayNotification()
 
         try {
-            romMLibrarySyncer.syncLibrary(resolveEnabledSystems())
+            romMLibrarySyncer.syncLibrary(resolveEnabledSystems()) { isActive() }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             Timber.e(e, "Error in RomM library sync")
             romMConfig.setLastLibrarySyncError(describeError(e))
@@ -64,6 +64,11 @@ class RomMLibrarySyncWork(context: Context, workerParams: WorkerParameters) :
 
         return Result.success()
     }
+
+    private suspend fun isActive(): Boolean =
+        saveSyncManager.isConfigured() &&
+            saveSyncManager.getProvider() == RomMSaveSyncManager.PROVIDER_NAME &&
+            settingsManager.rommLibrarySyncEnabled()
 
     private suspend fun resolveEnabledSystems(): Set<SystemID> {
         val selectedSystems = settingsManager.rommLibrarySyncSystems()
