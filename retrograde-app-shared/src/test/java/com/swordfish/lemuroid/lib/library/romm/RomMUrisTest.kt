@@ -88,4 +88,18 @@ class RomMMetadataTest {
             RomMMetadata.isRealBuiltInMatch("Advance Wars (USA) (Rev 1)", "Advance Wars.gba", "http://thumb"),
         )
     }
+
+    @Test
+    fun libretroThumbnailsAreRecognizedAsDead() {
+        assertEquals(
+            true,
+            RomMMetadata.isLibretroThumbnail("http://thumbnails.libretro.com/Sony - PlayStation/Named_Boxarts/Xenogears (USA).png"),
+        )
+        assertEquals(
+            true,
+            RomMMetadata.isLibretroThumbnail("https://thumbnails.libretro.com/Nintendo - Game Boy Advance/Named_Boxarts/Mario.png"),
+        )
+        assertEquals(false, RomMMetadata.isLibretroThumbnail("https://romm.example.com/assets/cover.png"))
+        assertEquals(false, RomMMetadata.isLibretroThumbnail(null))
+    }
 }

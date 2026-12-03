@@ -24,10 +24,15 @@ class RomMMetadataProvider(
     override suspend fun retrieveMetadata(storageFile: StorageFile): GameMetadata? {
         val local = delegate.retrieveMetadata(storageFile)
 
-        if (RomMMetadata.isRealBuiltInMatch(local?.name, storageFile.name, local?.thumbnail) ||
-            !romMConfig.isConfigured()
-        ) {
-            return local
+        if (!romMConfig.isConfigured()) return local
+
+        // A genuine built-in match keeps its identity, but its thumbnail points at the dead
+        // libretro CDN: the RomM cover is used instead when the mirror knows the rom.
+        if (RomMMetadata.isRealBuiltInMatch(local?.name, storageFile.name, local?.thumbnail)) {
+            if (!RomMMetadata.isLibretroThumbnail(local?.thumbnail)) return local
+            val rommCover =
+                findRomMMetadata(storageFile, local?.system ?: storageFile.systemID?.dbname)?.coverUrl
+            return if (local != null && rommCover != null) local.copy(thumbnail = rommCover) else local
         }
 
         val romm = findRomMMetadata(storageFile, local?.system ?: storageFile.systemID?.dbname) ?: return local

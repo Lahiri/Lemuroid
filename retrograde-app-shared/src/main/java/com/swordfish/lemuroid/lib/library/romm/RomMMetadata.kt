@@ -15,4 +15,13 @@ object RomMMetadata {
         fileName: String?,
         coverUrl: String?,
     ): Boolean = coverUrl != null && title != null && title != fileName?.substringBeforeLast('.')
+
+    /**
+     * Thumbnails from the built-in database are served by thumbnails.libretro.com, which is
+     * currently dead: they never load. Genuine built-in matches keep their name, but their cover
+     * is replaced with the RomM one when the mirror knows the rom.
+     */
+    fun isLibretroThumbnail(coverUrl: String?): Boolean =
+        coverUrl?.startsWith("http://thumbnails.libretro.com/") == true ||
+            coverUrl?.startsWith("https://thumbnails.libretro.com/") == true
 }

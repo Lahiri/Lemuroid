@@ -159,21 +159,26 @@ class RomMLibrarySyncer(
      * The scanner never re-reads the metadata of games which are already in the database, so a
      * local copy whose file name the built-in database cannot match keeps the bare file name and
      * a dead thumbnail url. When that happens, the RomM identity wins: the server name and cover
-     * are applied to the local game, which also enables save/state sync for it.
+     * are applied to the local game, which also enables save/state sync for it. Genuine built-in
+     * matches keep their name, but their thumbnail points at the dead libretro CDN, so it is
+     * replaced with the RomM cover.
      */
     private fun reconcileMetadata(
         rom: RomMRom,
         localGame: Game,
     ): Game? {
+        val coverUrl = rom.smallCoverUrl(romMConfig.getServerUrl())
+
         if (RomMMetadata.isRealBuiltInMatch(localGame.title, localGame.fileName, localGame.coverFrontUrl)) {
-            return null
+            if (!RomMMetadata.isLibretroThumbnail(localGame.coverFrontUrl) || coverUrl == null) return null
+            return if (coverUrl == localGame.coverFrontUrl) null else localGame.copy(coverFrontUrl = coverUrl)
         }
 
         val name = rom.name ?: localGame.title
-        val coverUrl = rom.smallCoverUrl(romMConfig.getServerUrl()) ?: localGame.coverFrontUrl
-        if (name == localGame.title && coverUrl == localGame.coverFrontUrl) return null
+        val newCoverUrl = coverUrl ?: localGame.coverFrontUrl
+        if (name == localGame.title && newCoverUrl == localGame.coverFrontUrl) return null
 
-        return localGame.copy(title = name, coverFrontUrl = coverUrl)
+        return localGame.copy(title = name, coverFrontUrl = newCoverUrl)
     }
 
     private fun RomMRom.toEntity(system: SystemID) =
