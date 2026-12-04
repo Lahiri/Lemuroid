@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import com.swordfish.lemuroid.app.mobile.shared.NotificationsManager
+import com.swordfish.lemuroid.app.shared.librarysync.RomMLibrarySyncWork
 import com.swordfish.lemuroid.app.utils.android.createSyncForegroundInfo
 import com.swordfish.lemuroid.lib.injection.AndroidWorkerInjection
 import com.swordfish.lemuroid.lib.injection.WorkerKey
@@ -47,6 +48,10 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
         }
 
         LibraryIndexScheduler.scheduleCoreUpdate(applicationContext)
+
+        // The library scan also refreshes the remote RomM entries. The work is a no-op when the
+        // library sync is not enabled.
+        RomMLibrarySyncWork.enqueueManualWork(applicationContext)
 
         return Result.success()
     }

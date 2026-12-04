@@ -27,6 +27,7 @@ object deps {
         const val composeBom      = "2024.02.02"
         const val kotlinExtension = "1.4.6"
         const val padkit          = "1.0.0-beta1"
+        const val junit           = "4.13.2"
 
         // Make sure this is compatible with current bom versions:
         // https://developer.android.com/jetpack/compose/bom/bom-mapping
@@ -83,6 +84,7 @@ object deps {
                 const val ktx = "androidx.fragment:fragment-ktx:${versions.fragment}"
             }
             const val documentfile = "androidx.documentfile:documentfile:1.0.1"
+            const val securityCrypto = "androidx.security:security-crypto:1.1.0-alpha06"
             object activity {
                 const val activity = "androidx.activity:activity:${versions.activity}"
                 const val activityKtx = "androidx.activity:activity-ktx:${versions.activity}"
@@ -155,6 +157,10 @@ object deps {
 
         const val kotlinxCoroutinesAndroid = "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4"
         const val okio                     = "com.squareup.okio:okio:2.10.0"
+
+        object test {
+            const val junit = "junit:junit:${versions.junit}"
+        }
         const val okHttp3                  = "com.squareup.okhttp3:okhttp:${versions.okHttp}"
         const val retrofit                 = "com.squareup.retrofit2:retrofit:${versions.retrofit}"
         const val flowPreferences          = "com.fredporciuncula:flow-preferences:1.8.0"
@@ -162,6 +168,8 @@ object deps {
         const val material                 = "com.google.android.material:material:1.6.1"
         const val guava                    = "com.google.guava:guava:30.1.1-android"
         const val harmony                  = "com.frybits.harmony:harmony:1.1.9"
+        const val zxingEmbedded            = "com.journeyapps:zxing-android-embedded:4.3.0"
+        const val zxingCore                = "com.google.zxing:core:3.3.0" // 3.4+ requires API 24
         const val startup                  = "androidx.startup:startup-runtime:1.1.1"
         const val composeHtmlText          = "de.charlex.compose.material3:material3-html-text:2.0.0-beta01"
         const val collectionsImmutable     = "org.jetbrains.kotlinx:kotlinx-collections-immutable:0.3.8"

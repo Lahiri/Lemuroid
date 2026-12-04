@@ -118,4 +118,7 @@
     <string name="value_handy_rot_none">zero</string>
     <string name="value_handy_rot_90">90</string>
     <string name="value_handy_rot_270">270</string>
+    <string name="romm_connected_summary">Connesso a %s</string>
+    <string name="romm_connected_none_summary">Non configurato</string>
+    <string name="romm_last_sync_completed">Ultima sincronizzazione: %s</string>
 </resources>

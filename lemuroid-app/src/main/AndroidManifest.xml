@@ -19,6 +19,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -30,6 +31,8 @@
         android:name="com.swordfish.lemuroid.app.LemuroidApplication"
         android:allowBackup="true"
         android:banner="@mipmap/ic_banner"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/lemuroid_launcher"
         android:isGame="true"
         android:label="@string/lemuroid_name"
@@ -122,6 +125,15 @@
             android:name=".app.tv.folderpicker.TVFolderPickerActivity"
             android:theme="@style/Theme.Leanback.GuidedStep" />
         <activity android:name=".app.tv.folderpicker.TVFolderPickerLauncher" />
+
+        <activity
+            android:name="com.swordfish.lemuroid.app.mobile.feature.settings.savesync.ActivateRomMActivity"
+            android:theme="@style/LemuroidMaterialTheme" />
+
+        <activity
+            android:name="com.swordfish.lemuroid.app.shared.game.RomMRomDownloadActivity"
+            android:configChanges="orientation|screenSize|screenLayout"
+            android:theme="@style/LemuroidMaterialTheme" />
 
         <activity
             android:name=".app.tv.input.TVGamePadBindingActivity"

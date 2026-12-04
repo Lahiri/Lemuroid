@@ -32,9 +32,12 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.mobile.feature.shortcuts.ShortcutsGenerator
 import com.swordfish.lemuroid.app.shared.game.ExternalGameLauncherActivity
 import com.swordfish.lemuroid.app.shared.game.GameLauncher
+import com.swordfish.lemuroid.app.mobile.feature.settings.savesync.ActivateRomMActivity
+import com.swordfish.lemuroid.app.shared.game.RomMRomDownloadActivity
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.main.GameLaunchTaskHandler
 import com.swordfish.lemuroid.app.shared.rumble.RumbleManager
+import com.swordfish.lemuroid.app.shared.savesync.SaveSyncManagerDelegate
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.app.shared.settings.StorageFrameworkPickerLauncher
 import com.swordfish.lemuroid.app.tv.channel.ChannelHandler
@@ -50,12 +53,14 @@ import com.swordfish.lemuroid.lib.core.CoresSelection
 import com.swordfish.lemuroid.lib.game.GameLoader
 import com.swordfish.lemuroid.lib.injection.PerActivity
 import com.swordfish.lemuroid.lib.injection.PerApp
-import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.LemuroidLibrary
+import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.dao.GameSearchDao
 import com.swordfish.lemuroid.lib.library.db.dao.Migrations
 import com.swordfish.lemuroid.lib.library.metadata.GameMetadataProvider
+import com.swordfish.lemuroid.lib.library.romm.RomMLibrarySyncer
+import com.swordfish.lemuroid.lib.library.romm.RomMMetadataProvider
 import com.swordfish.lemuroid.lib.migration.DesmumeMigrationHandler
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.saves.SavesCoherencyEngine
@@ -63,6 +68,8 @@ import com.swordfish.lemuroid.lib.saves.SavesManager
 import com.swordfish.lemuroid.lib.saves.StatesManager
 import com.swordfish.lemuroid.lib.saves.StatesPreviewManager
 import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
+import com.swordfish.lemuroid.lib.savesync.romm.RomMConfig
+import com.swordfish.lemuroid.lib.savesync.romm.RomMSaveSyncManager
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import com.swordfish.lemuroid.lib.storage.StorageProvider
 import com.swordfish.lemuroid.lib.storage.StorageProviderRegistry
@@ -91,7 +98,7 @@ abstract class LemuroidApplicationModule {
     abstract fun context(app: LemuroidApplication): Context
 
     @Binds
-    abstract fun saveSyncManager(saveSyncManagerImpl: SaveSyncManagerImpl): SaveSyncManager
+    abstract fun saveSyncManager(saveSyncManagerDelegate: SaveSyncManagerDelegate): SaveSyncManager
 
     @PerActivity
     @ContributesAndroidInjector(modules = [MainActivity.Module::class])
@@ -104,6 +111,14 @@ abstract class LemuroidApplicationModule {
     @PerActivity
     @ContributesAndroidInjector
     abstract fun gameActivity(): GameActivity
+
+    @PerActivity
+    @ContributesAndroidInjector
+    abstract fun romMRomDownloadActivity(): RomMRomDownloadActivity
+
+    @PerActivity
+    @ContributesAndroidInjector
+    abstract fun activateRomMActivity(): ActivateRomMActivity
 
     @ContributesAndroidInjector
     abstract fun gameService(): GameService
@@ -126,7 +141,6 @@ abstract class LemuroidApplicationModule {
 
     @Module
     companion object {
-
         @Provides
         @PerApp
         @JvmStatic
@@ -143,15 +157,30 @@ abstract class LemuroidApplicationModule {
         fun retrogradeDb(app: LemuroidApplication) =
             Room.databaseBuilder(app, RetrogradeDatabase::class.java, RetrogradeDatabase.DB_NAME)
                 .addCallback(GameSearchDao.CALLBACK)
-                .addMigrations(GameSearchDao.MIGRATION, Migrations.VERSION_8_9, Migrations.VERSION_9_10)
+                .addMigrations(GameSearchDao.MIGRATION, Migrations.VERSION_8_9, Migrations.VERSION_9_10, Migrations.VERSION_10_11)
                 .fallbackToDestructiveMigration()
                 .build()
 
         @Provides
         @PerApp
         @JvmStatic
-        fun gameMetadataProvider(libretroDBManager: LibretroDBManager): GameMetadataProvider =
-            LibretroDBMetadataProvider(libretroDBManager)
+        fun romMConfig(app: LemuroidApplication) = RomMConfig(app)
+
+        @Provides
+        @PerApp
+        @JvmStatic
+        fun gameMetadataProvider(
+            context: Context,
+            libretroDBManager: LibretroDBManager,
+            retrogradeDatabase: RetrogradeDatabase,
+            romMConfig: RomMConfig,
+        ): GameMetadataProvider =
+            RomMMetadataProvider(
+                context,
+                romMConfig,
+                retrogradeDatabase,
+                LibretroDBMetadataProvider(libretroDBManager),
+            )
 
         @Provides
         @PerApp
@@ -329,6 +358,25 @@ abstract class LemuroidApplicationModule {
             context: Context,
             directoriesManager: DirectoriesManager,
         ) = SaveSyncManagerImpl(context, directoriesManager)
+
+        @Provides
+        @PerApp
+        @JvmStatic
+        fun romMSaveSyncManager(
+            context: Context,
+            directoriesManager: DirectoriesManager,
+            retrogradeDatabase: RetrogradeDatabase,
+            romMConfig: RomMConfig,
+        ) = RomMSaveSyncManager(context, directoriesManager, retrogradeDatabase, romMConfig)
+
+        @Provides
+        @PerApp
+        @JvmStatic
+        fun romMLibrarySyncer(
+            context: Context,
+            retrogradeDatabase: RetrogradeDatabase,
+            romMConfig: RomMConfig,
+        ) = RomMLibrarySyncer(context, romMConfig, retrogradeDatabase)
 
         @Provides
         @PerApp

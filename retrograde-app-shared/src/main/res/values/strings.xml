@@ -141,4 +141,9 @@
     <string name="value_handy_rot_90">90</string>
     <string name="value_handy_rot_270">270</string>
 
+    <!-- RomM cloud sync -->
+    <string name="romm_connected_summary">Connected to %s</string>
+    <string name="romm_connected_none_summary">Not configured</string>
+    <string name="romm_last_sync_completed">Last sync: %s</string>
+
 </resources>

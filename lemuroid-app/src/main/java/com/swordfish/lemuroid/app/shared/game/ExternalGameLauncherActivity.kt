@@ -19,6 +19,7 @@ import com.swordfish.lemuroid.common.coroutines.safeLaunch
 import com.swordfish.lemuroid.common.longAnimationDuration
 import com.swordfish.lemuroid.lib.core.CoresSelection
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
+import com.swordfish.lemuroid.lib.library.romm.RomMUris
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
@@ -88,6 +89,13 @@ class ExternalGameLauncherActivity : ImmersiveActivity() {
         val game =
             retrogradeDatabase.gameDao().selectById(gameId)
                 ?: throw IllegalArgumentException("Game not found: $gameId")
+
+        // Remote RomM games are downloaded into the library instead of being launched.
+        if (RomMUris.isRemoteUri(game.fileUri)) {
+            RomMRomDownloadActivity.start(this, game)
+            finish()
+            return
+        }
 
         delay(animationDuration().toLong())
 
